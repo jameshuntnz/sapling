@@ -38,33 +38,47 @@ extension NodeAgent {
             // an earlier pass through here, which is what stops this asking
             // GitHub about the same job on every cycle.
             guard job.status != .cleanup, runningJobs[job.id] != nil else { continue }
+            guard !(await hasTakenAnotherJob(job)) else { continue }
             guard let release = await abandonment(of: job) else { continue }
+            // A runner that took this very job can't be given another.
+            if !release.ranHere, !(await retireIdleRunner(of: job)) { continue }
             await abandon(job, reason: release.reason, as: release.status)
         }
     }
 
-    /// Why GitHub will never assign this job, and how to record it, or `nil`
-    /// if it still might.
-    private func abandonment(of job: Job) async -> (reason: String, status: JobStatus)? {
+    /// Why GitHub will never assign this job, how to record it, and whether
+    /// our runner is the one that took it, or `nil` if it still might.
+    ///
+    /// Says nothing about whether the runner is idle: GitHub may have given it
+    /// a different job.
+    private func abandonment(
+        of job: Job
+    ) async -> (reason: String, status: JobStatus, ranHere: Bool)? {
         guard let jobID = Int64(job.id) else { return nil }
+        let assignedHere = job.assignedJobID == job.id
         do {
             let remote = try await github.job(repo: job.repo, jobID: jobID)
             guard remote.isCompleted, let conclusion = remote.conclusion else { return nil }
             if Self.abandonedConclusions.contains(conclusion) {
-                return ("GitHub \(conclusion) this job — releasing the runner", .cancelled)
+                let ranHere =
+                    assignedHere
+                    || (remote.runnerName != nil && remote.runnerName == runnerNames[job.id])
+                return ("GitHub \(conclusion) this job — releasing the runner", .cancelled, ranHere)
             }
             // Finished, and by a runner that isn't ours: the job was handed back
-            // here after it had in fact run, and our runner is waiting for an
-            // assignment that already went elsewhere. Unlike our own runner
-            // finishing, nothing is mid-exit, so there is no log to truncate.
-            // GitHub names the runner, so this never mistakes the two.
+            // here after it had in fact run, or GitHub gave it to a sibling
+            // with the same labels. GitHub names the runner, so this never
+            // mistakes that for our own runner finishing.
             guard let ranOn = remote.runnerName, ranOn != runnerNames[job.id] else { return nil }
             return (
                 "GitHub finished this job on runner \(ranOn) (\(conclusion)) — releasing the runner",
-                conclusion == "success" ? .completed : .failed
+                conclusion == "success" ? .completed : .failed,
+                false
             )
         } catch let error as GitHubError where error.statusCode == 404 {
-            return ("this job no longer exists on GitHub — releasing the runner", .cancelled)
+            return (
+                "this job no longer exists on GitHub — releasing the runner", .cancelled, assignedHere
+            )
         } catch {
             // A poll that couldn't reach GitHub tells us nothing about the job.
             return nil
