@@ -5,12 +5,16 @@ import SaplingDB
 /// Periodic tidying: pruning old rows and sweeping runner registrations
 /// and VMs that outlived the daemon that made them.
 extension NodeAgent {
+    /// How long finished jobs are kept.
+    public static let jobRetention: TimeInterval = 30 * 86400
+
     func housekeepingLoop() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(300))
             guard !Task.isCancelled else { return }
 
-            if let pruned = try? await store.pruneJobs(olderThan: Date().addingTimeInterval(-30 * 86400)),
+            if let pruned = try? await store.pruneJobs(
+                olderThan: Date().addingTimeInterval(-Self.jobRetention)),
                 pruned > 0
             {
                 Log.info("pruned \(pruned) old job record(s)")

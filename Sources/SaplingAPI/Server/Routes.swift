@@ -139,6 +139,13 @@ func registerRoutes(_ app: Application, controlPlane: ControlPlane, advertisedUR
         return try jsonResponse(await controlPlane.metricsHistory(limit: limit))
     }
 
+    v1.get("stats") { request async throws -> Response in
+        // Seconds since 1970; the client picks a start that is whole in its own time zone.
+        let since = try? request.query.get(Double.self, at: "since")
+        return try jsonResponse(
+            try await controlPlane.stats(since: since.map(Date.init(timeIntervalSince1970:))))
+    }
+
     v1.get("config") { _ async throws -> Response in
         try jsonResponse(try await controlPlane.configuration())
     }
