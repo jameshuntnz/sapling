@@ -118,6 +118,18 @@ public struct StatusResponse: Codable, Sendable {
     public var diskTotalBytes: Int64?
     /// Free space on it.
     public var diskFreeBytes: Int64?
+    /// Free disk the node needs before it starts a job, in GB.
+    ///
+    /// `nil` from daemons that predate it.
+    public var minFreeDiskGB: Int?
+
+    /// Why everything queued is waiting, when that is a lack of disk.
+    public var lowDiskReason: QueueReason? {
+        guard let minFreeDiskGB, let diskFreeBytes,
+            NodeConfig(name: node.name, minFreeDiskGB: minFreeDiskGB).isDiskLow(freeBytes: diskFreeBytes)
+        else { return nil }
+        return .lowDisk(freeBytes: diskFreeBytes, minimumGB: minFreeDiskGB)
+    }
     /// A version staged to install once running jobs finish.
     public var pendingUpdate: String?
 
@@ -143,6 +155,7 @@ public struct StatusResponse: Codable, Sendable {
         awaitingAssignment: [String: Date]? = nil,
         diskTotalBytes: Int64? = nil,
         diskFreeBytes: Int64? = nil,
+        minFreeDiskGB: Int? = nil,
         pendingUpdate: String? = nil
     ) {
         self.version = version
@@ -166,6 +179,7 @@ public struct StatusResponse: Codable, Sendable {
         self.awaitingAssignment = awaitingAssignment
         self.diskTotalBytes = diskTotalBytes
         self.diskFreeBytes = diskFreeBytes
+        self.minFreeDiskGB = minFreeDiskGB
         self.pendingUpdate = pendingUpdate
     }
 }

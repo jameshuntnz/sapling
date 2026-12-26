@@ -261,6 +261,7 @@ final class AppModel {
             nodeCapacity: status.nodeCapacity,
             committedMB: status.reservedMB,
             budgetMB: status.budgetMB,
+            lowDisk: status.lowDiskReason,
             sizeOf: status.chargeMB(for:))
     }
 

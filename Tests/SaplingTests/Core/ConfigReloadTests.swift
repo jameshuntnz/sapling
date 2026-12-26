@@ -28,6 +28,7 @@ struct ConfigReloadTests {
         config.node.environmentOverheadGB = 3
         config.node.containerOverheadGB = 2
         config.node.serializePlatforms = true
+        config.node.minFreeDiskGB = 25
 
         config.macos.maxConcurrent = 1
         config.macos.labels = ["self-hosted", "macos"]
@@ -41,6 +42,7 @@ struct ConfigReloadTests {
         config.linux.maxMemoryGB = 16
         config.linux.jobTimeoutSeconds = 900
         config.linux.defaultImage = "ghcr.io/acme/runner:2"
+        config.linux.builderMaxSizeGB = 35
 
         config.buildCache.enabled = true
         config.buildCache.maxSizeGB = 40

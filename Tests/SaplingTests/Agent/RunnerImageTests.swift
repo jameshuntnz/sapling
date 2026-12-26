@@ -177,16 +177,19 @@ struct RunnerImageTests {
             rosetta = true
             build_images = false
             images_path = ".ci/images"
+            builder_max_size_gb = 0
             """)
         #expect(config.linux.rosetta)
         #expect(!config.linux.buildImages)
         #expect(config.linux.imagesPath == ".ci/images")
+        #expect(config.linux.builderMaxSizeGB == 0)
 
         // Absent keys keep a node behaving exactly as it did before this
         // feature existed — no Rosetta, no forced architecture.
         let bare = try ConfigFixture.decode("[linux]\nenabled = true")
         #expect(bare.linux.buildImages)
         #expect(bare.linux.imagesPath == ".sapling/images")
+        #expect(bare.linux.builderMaxSizeGB == 20)
         #expect(!bare.linux.rosetta)
         #expect(bare.linux.arch == nil)
     }

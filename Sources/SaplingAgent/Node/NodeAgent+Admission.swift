@@ -76,6 +76,7 @@ extension NodeAgent {
             overheadGB: config.node.overheadByPlatform)
         let budgetMB = memoryBudgetGB * MemorySize.mbPerGB
         let queued = QueueExplainer.schedulingOrder(try await store.jobs(status: .queued, limit: 50))
+        guard !queued.isEmpty, !holdForDisk() else { return }
         // A repository dropped from the watch list — removed from config, or
         // made public — keeps its stored jobs, which must not run on its say.
         let watched = Set(await watchedRepos().map { $0.lowercased() })
@@ -113,6 +114,21 @@ extension NodeAgent {
             committedMB += charge
             await dispatch(job, memoryMB: wanted)
         }
+    }
+
+    /// Whether the disk is too full to start anything, logging when that changes.
+    func holdForDisk() -> Bool {
+        let free = freeDiskBytes()
+        let low = config.node.isDiskLow(freeBytes: free)
+        if low, !heldForDisk {
+            Log.warn(
+                "holding queued jobs: \((free ?? 0) / 1_073_741_824)GB of disk free, "
+                    + "node.min_free_disk_gb is \(config.node.minFreeDiskGB)")
+        } else if !low, heldForDisk {
+            Log.info("disk space is back; starting queued jobs")
+        }
+        heldForDisk = low
+        return low
     }
 
     /// Whether the other platform is busy and this node runs one at a time.

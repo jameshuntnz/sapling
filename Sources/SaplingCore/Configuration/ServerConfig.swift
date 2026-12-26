@@ -119,6 +119,22 @@ public struct NodeConfig: Codable, Sendable {
     /// with the code identical.
     public var memoryBudgetOverrideGB: Int?
 
+    /// Free disk below which no new job starts, in GB. 0 turns the check off.
+    ///
+    /// Running jobs keep writing after they are admitted, so this has to cover
+    /// their growth: one was seen to take 9GB in a quarter of an hour.
+    public var minFreeDiskGB: Int
+
+    /// Whether this much free disk is too little to start a job on.
+    ///
+    /// - Parameter freeBytes: Free space, or `nil` when it could not be read,
+    ///   which never holds a job.
+    /// - Returns: `true` when jobs should wait.
+    public func isDiskLow(freeBytes: Int64?) -> Bool {
+        guard let freeBytes, minFreeDiskGB > 0 else { return false }
+        return freeBytes < Int64(minFreeDiskGB) * 1_073_741_824
+    }
+
     /// Memory available to jobs on a machine of this size, in GB.
     ///
     /// - Parameter totalGB: The machine's physical memory.
@@ -171,6 +187,7 @@ public struct NodeConfig: Codable, Sendable {
         case memoryBudgetOverrideGB = "memory_budget_gb"
         case environmentOverheadGB = "environment_overhead_gb"
         case containerOverheadGB = "container_overhead_gb"
+        case minFreeDiskGB = "min_free_disk_gb"
     }
 
     /// Creates a server configuration.
@@ -181,7 +198,8 @@ public struct NodeConfig: Codable, Sendable {
         memoryReserveGB: Int = 2,
         memoryBudgetOverrideGB: Int? = nil,
         environmentOverheadGB: Int = 2,
-        containerOverheadGB: Int = 1
+        containerOverheadGB: Int = 1,
+        minFreeDiskGB: Int = 15
     ) {
         self.name = name
         self.serializePlatforms = serializePlatforms
@@ -190,6 +208,7 @@ public struct NodeConfig: Codable, Sendable {
         self.memoryBudgetOverrideGB = memoryBudgetOverrideGB
         self.environmentOverheadGB = environmentOverheadGB
         self.containerOverheadGB = containerOverheadGB
+        self.minFreeDiskGB = minFreeDiskGB
     }
 
     /// Creates a server configuration.
@@ -205,6 +224,7 @@ public struct NodeConfig: Codable, Sendable {
         memoryBudgetOverrideGB = try c.decodeIfPresent(Int.self, forKey: .memoryBudgetOverrideGB)
         environmentOverheadGB = try c.decodeIfPresent(Int.self, forKey: .environmentOverheadGB) ?? 2
         containerOverheadGB = try c.decodeIfPresent(Int.self, forKey: .containerOverheadGB) ?? 1
+        minFreeDiskGB = try c.decodeIfPresent(Int.self, forKey: .minFreeDiskGB) ?? 15
     }
 }
 

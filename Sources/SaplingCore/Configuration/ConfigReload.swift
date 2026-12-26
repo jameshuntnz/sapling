@@ -69,6 +69,7 @@ public enum ConfigReload {
         "node.environment_overhead_gb",
         "node.container_overhead_gb",
         "node.serialize_platforms",
+        "node.min_free_disk_gb",
         "macos.max_concurrent",
         "macos.labels",
         "macos.memory_gb",
@@ -80,6 +81,7 @@ public enum ConfigReload {
         "linux.max_memory_gb",
         "linux.job_timeout_seconds",
         "linux.default_image",
+        "linux.builder_max_size_gb",
         "build_cache.enabled",
         "build_cache.max_size_gb",
         "update.repository",
@@ -255,6 +257,7 @@ public enum ConfigReload {
         merged.node.environmentOverheadGB = incoming.node.environmentOverheadGB
         merged.node.containerOverheadGB = incoming.node.containerOverheadGB
         merged.node.serializePlatforms = incoming.node.serializePlatforms
+        merged.node.minFreeDiskGB = incoming.node.minFreeDiskGB
 
         merged.macos.maxConcurrent = incoming.macos.maxConcurrent
         merged.macos.labels = incoming.macos.labels
@@ -268,6 +271,7 @@ public enum ConfigReload {
         merged.linux.maxMemoryGB = incoming.linux.maxMemoryGB
         merged.linux.jobTimeoutSeconds = incoming.linux.jobTimeoutSeconds
         merged.linux.defaultImage = incoming.linux.defaultImage
+        merged.linux.builderMaxSizeGB = incoming.linux.builderMaxSizeGB
 
         merged.buildCache = incoming.buildCache
 

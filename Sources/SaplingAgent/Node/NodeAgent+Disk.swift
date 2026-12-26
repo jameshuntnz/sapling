@@ -11,8 +11,6 @@ import SaplingCore
 extension NodeAgent {
     /// How old a finished job must be before `trimLogs` drops its log.
     static let logRetentionDays = 14
-    /// The container Apple's `container builder` runs as.
-    static let builderContainerID = "buildkit"
 
     /// The breakdown of the node's disk.
     ///
@@ -183,8 +181,8 @@ extension NodeAgent {
             items.append(
                 DiskItem(
                     id: "builder", name: "Image builder cache",
-                    detail: "BuildKit's layer cache, kept for as long as the builder exists. Resetting "
-                        + "it makes the next image build start from scratch.",
+                    detail: "BuildKit's layer cache. \(builderLimitDescription) Resetting it makes the "
+                        + "next image build start from scratch.",
                     bytes: builder, reclaimableBytes: builder, action: .resetBuilder))
         }
         let jobContainers = usage.containers.total - (builder == nil ? 0 : 1)
@@ -194,38 +192,6 @@ extension NodeAgent {
                 detail: "Running jobs' containers, removed when each job ends.",
                 bytes: max(0, usage.containers.sizeInBytes - (builder ?? 0))))
         return items
-    }
-
-    /// The builder container's allocated size, or `nil` if there is none.
-    private func builderBytes() async -> Int64? {
-        guard let home = await containerUserHome() else { return nil }
-        let directory = home.appendingPathComponent(
-            "Library/Application Support/com.apple.container/containers/\(Self.builderContainerID)")
-        guard FileManager.default.fileExists(atPath: directory.path) else { return nil }
-        return DiskSpace.allocatedSize(of: directory)
-    }
-
-    /// Home of the user whose `container` state this is.
-    private func containerUserHome() async -> URL? {
-        guard getuid() == 0 else { return URL(fileURLWithPath: NSHomeDirectory()) }
-        guard let user = await SessionCommand.sessionUser() else { return nil }
-        return FileManager.default.homeDirectory(forUser: user.name)
-    }
-
-    /// Deletes the builder, unless a Linux job might be building with it.
-    private func resetBuilder() async throws -> String {
-        let linuxJobs = try await store.activeJobs().filter { $0.platform == .linux }
-        guard linuxJobs.isEmpty else {
-            throw ProviderError(
-                "\(linuxJobs.count) Linux job(s) running; reset the builder when none are")
-        }
-        let command = try await SessionCommand.invocation("container", ["builder", "delete", "--force"])
-        let result = try await ProcessRunner.run(
-            command.executable, command.arguments, timeout: .seconds(300))
-        guard result.succeeded else {
-            throw ProviderError("builder delete failed: \(result.trimmedOutput)")
-        }
-        return "deleted the image builder and its cache"
     }
 
     private func pruneUnusedImages() async throws -> String {
