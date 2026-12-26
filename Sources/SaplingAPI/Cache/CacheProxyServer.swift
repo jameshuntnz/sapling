@@ -18,7 +18,8 @@ public struct CacheProxyServer: Sendable {
         self.proxy = proxy
     }
 
-    /// Starts serving and does not return until the server stops.
+    /// Starts serving and does not return until the server stops or the
+    /// surrounding task is cancelled, by which point the port is released.
     ///
     /// - Parameter bindAddress: The VM bridge gateway to listen on. Binding
     ///   wider would expose the cache to the LAN and the tailnet.
@@ -71,10 +72,18 @@ public struct CacheProxyServer: Sendable {
                 }
             }
 
+            try await app.startup()
             Log.info(
                 "cache proxy listening on http://\(bindAddress):\(config.port) (\(await proxy.enabledUpstreams.keys.sorted().joined(separator: ", ")))"
             )
-            try await app.execute()
+            // Not `execute()`: it ignores cancellation, so a cancelled listener
+            // would hold its port for the life of the process.
+            let running = app.running
+            try await withTaskCancellationHandler {
+                try await running?.onStop.get()
+            } onCancel: {
+                running?.stop()
+            }
         } catch {
             try? await app.asyncShutdown()
             throw error
