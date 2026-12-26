@@ -48,14 +48,14 @@ struct MemoryKillTests {
     /// either — so the message is the only place it is ever stated.
     @Test("names the default when linux.memory_gb is unset")
     func namesTheDefault() {
-        let reason = MemoryKill.reason(memoryGB: nil)
+        let reason = MemoryKill.reason(memoryMB: nil)
         #expect(reason.contains("\(LinuxConfig.containerDefaultMemoryGB)GB"))
         #expect(reason.contains("linux.memory_gb is unset"))
     }
 
     @Test("names the configured size when there is one")
     func namesConfiguredSize() {
-        let reason = MemoryKill.reason(memoryGB: 6)
+        let reason = MemoryKill.reason(memoryMB: 6 * 1024)
         #expect(reason.contains("6GB"))
         #expect(!reason.contains("unset"))
     }

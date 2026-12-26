@@ -105,12 +105,12 @@ extension NodeAgent {
         do {
             for job in try await store.jobs(status: .queued, limit: 500) {
                 guard
-                    let sized = JobSizing.memoryGB(
+                    let sized = JobSizing.memoryMB(
                         labels: job.labels, platform: job.platform, config: config),
-                    sized != job.memoryGB
+                    sized != job.memoryMB
                 else { continue }
-                try await store.setJobMemoryGB(id: job.id, memoryGB: sized)
-                Log.info("re-sized queued job \(job.id) to \(sized)GB")
+                try await store.setJobMemoryMB(id: job.id, memoryMB: sized)
+                Log.info("re-sized queued job \(job.id) to \(MemorySize.describe(sized))")
             }
         } catch {
             Log.error("could not re-size queued jobs: \(error.localizedDescription)")

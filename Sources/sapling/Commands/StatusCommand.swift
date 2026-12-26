@@ -53,8 +53,8 @@ struct Status: AsyncParsableCommand {
         }
         if status.memoryBudgetGB > 0 {
             print(
-                "  \(Format.pad("memory", to: 7)) \(status.committedMemoryGB)/\(status.memoryBudgetGB)GB"
-                    + Style.dim("  (\(status.freeMemoryGB)GB free)"))
+                "  \(Format.pad("memory", to: 7)) \(MemorySize.describe(status.reservedMB))/\(status.memoryBudgetGB)GB"
+                    + Style.dim("  (\(MemorySize.describe(status.freeMB)) free)"))
         }
         print("")
 
@@ -98,8 +98,8 @@ struct Status: AsyncParsableCommand {
         let reasons = QueueExplainer.explain(
             queued: queued, inUse: inUse, capacity: capacity,
             nodeCapacity: status.nodeCapacity,
-            committedGB: status.committedMemoryGB, budgetGB: status.memoryBudgetGB,
-            sizeOf: status.chargeGB(for:))
+            committedMB: status.reservedMB, budgetMB: status.budgetMB,
+            sizeOf: status.chargeMB(for:))
         let waiting = queued.filter { reasons[$0.id] != nil }
         guard !waiting.isEmpty else { return }
 

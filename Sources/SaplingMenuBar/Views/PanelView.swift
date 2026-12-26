@@ -58,8 +58,8 @@ struct PanelView: View {
                             // gates on, and a node can be idle by slot count
                             // while being unable to start anything at all.
                             BudgetView(
-                                budgetGB: status.memoryBudgetGB,
-                                committedGB: status.committedMemoryGB,
+                                budgetMB: status.budgetMB,
+                                committedMB: status.reservedMB,
                                 holdings: model.memoryHoldings)
                             SlotsView(slots: status.slots)
                         }

@@ -96,10 +96,11 @@ extension NodeAgent {
             // satisfy is not a job waiting for capacity, it is a job waiting
             // forever, and a queue that silently holds one is worse than a
             // workflow that fails saying why.
-            let sized = JobSizing.memoryGB(
+            let sized = JobSizing.memoryMB(
                 labels: job.labels, platform: platform, config: config)
             if let reason = JobSizing.unschedulableReason(
-                memoryGB: sized,
+                memoryMB: sized,
+                platform: platform,
                 budgetGB: memoryBudgetGB,
                 overheadGB: config.node.overheadGB(for: platform),
                 ceilingGB: platform == .macos ? config.macos.maxMemoryGB : config.linux.maxMemoryGB)
@@ -118,10 +119,11 @@ extension NodeAgent {
                 status: .queued,
                 name: job.name,
                 queuedAt: Date(),
-                memoryGB: sized
+                memoryMB: sized
             )
             if try await store.insertJobIfNew(record) {
                 Log.info("queued \(repo) #\(job.id) \"\(job.name)\" (\(platform.rawValue))")
+                await noteUnreadableSize(of: record)
                 continue
             }
             // GitHub still wants it run, so a local failure shouldn't strand it
@@ -229,7 +231,7 @@ extension NodeAgent {
         return nil
     }
 
-    func dispatch(_ job: Job, memoryGB: Int) async {
+    func dispatch(_ job: Job, memoryMB: Int) async {
         // Checked before the first await, and counted until the job is in
         // `runningJobs`, so a restart can never land between claim and track.
         guard !dispatchHeld, !(linuxDispatchHeld && job.platform == .linux) else { return }
@@ -243,7 +245,7 @@ extension NodeAgent {
             // Recorded with the claim, so the reservation and the slot are
             // taken in the same breath — a restart between the two would leave
             // a running job the budget cannot see.
-            try await store.setJobMemoryGB(id: job.id, memoryGB: memoryGB)
+            try await store.setJobMemoryMB(id: job.id, memoryMB: memoryMB)
             try await store.appendEvent(
                 jobID: job.id,
                 event: RunEventName.jobClaimed,
@@ -255,7 +257,7 @@ extension NodeAgent {
         }
 
         var sized = job
-        sized.memoryGB = memoryGB
+        sized.memoryMB = memoryMB
         let task = Task { [weak self] in
             guard let self else { return }
             await self.execute(sized)

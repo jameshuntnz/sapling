@@ -234,11 +234,11 @@ final class AppModel {
     /// Ordered by size rather than by start time: the bar is read to find what
     /// is holding the node, and the largest holder is the answer more often
     /// than the oldest one.
-    var memoryHoldings: [(name: String, gb: Int)] {
+    var memoryHoldings: [(name: String, mb: Int)] {
         runningJobs
-            .map { (name: $0.name ?? "job \($0.id)", gb: $0.memoryGB ?? 0) }
-            .filter { $0.gb > 0 }
-            .sorted { $0.gb > $1.gb }
+            .map { (name: $0.name ?? "job \($0.id)", mb: $0.memoryMB ?? 0) }
+            .filter { $0.mb > 0 }
+            .sorted { $0.mb > $1.mb }
     }
 
     /// Why each queued job has not started, keyed by job id.
@@ -259,9 +259,9 @@ final class AppModel {
             inUse: inUse,
             capacity: capacity,
             nodeCapacity: status.nodeCapacity,
-            committedGB: status.committedMemoryGB,
-            budgetGB: status.memoryBudgetGB,
-            sizeOf: status.chargeGB(for:))
+            committedMB: status.reservedMB,
+            budgetMB: status.budgetMB,
+            sizeOf: status.chargeMB(for:))
     }
 
     /// Queued jobs in the order they will run, which `queueReasons` relies on.

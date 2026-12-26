@@ -62,9 +62,9 @@ struct ControlPlane: Sendable {
         let fallbackGB = max(
             live.macos.memoryGB ?? MacOSConfig.baseImageDefaultMemoryGB,
             live.linux.memoryGB ?? LinuxConfig.containerDefaultMemoryGB)
-        let committedGB =
-            (try? await store.committedMemoryGB(
-                fallbackGB: fallbackGB, overheadGB: live.node.overheadByPlatform)) ?? 0
+        let committedMB =
+            (try? await store.committedMemoryMB(
+                fallbackMB: fallbackGB * MemorySize.mbPerGB, overheadGB: live.node.overheadByPlatform)) ?? 0
 
         let dayAgo = Date().addingTimeInterval(-86400)
         let lastPollRaw = try await store.state(SaplingStore.StateKey.lastPollAt)
@@ -85,7 +85,7 @@ struct ControlPlane: Sendable {
             slots: slots,
             nodeCapacity: nodeCapacity,
             memoryBudgetGB: live.node.memoryBudgetGB(totalGB: totalGB),
-            committedMemoryGB: committedGB,
+            committedMemoryMB: committedMB,
             overheadGB: Dictionary(
                 uniqueKeysWithValues: live.node.overheadByPlatform.map { ($0.key.rawValue, $0.value) }),
             queuedJobs: try await store.countJobs(status: .queued),
@@ -166,16 +166,17 @@ struct ControlPlane: Sendable {
                 jobID: id, platform: job.platform, limit: limit)
         }
 
+        response.requestMB = job.memoryMB
         response.requestGB = job.memoryGB
-        response.requestFromLabel = RunnerImageSelector.parse(job.labels).memoryGB != nil
+        response.requestFromLabel = RunnerImageSelector.parse(job.labels).memoryMB != nil
 
         // Advice comes from this job's own history, not the live run: one kill
         // can be a bad day on a loaded node, and the question being answered —
         // is this label the right size — is about the shape of many.
-        if let request = job.memoryGB, let name = job.name {
+        if let request = job.memoryMB, let name = job.name {
             let reasons = (try? await store.recentExitReasons(repo: job.repo, name: name)) ?? []
             response.advice = MemorySizing.advise(
-                requestGB: request, outcomes: reasons.map(FailureKind.of))
+                requestMB: request, outcomes: reasons.map(FailureKind.of))
         }
         return response
     }

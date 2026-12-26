@@ -90,7 +90,7 @@ extension NodeAgent {
                 bootTimeout: .seconds(config.macos.bootTimeoutSeconds),
                 jobTimeout: .seconds(
                     job.platform == .macos ? config.macos.jobTimeoutSeconds : config.linux.jobTimeoutSeconds),
-                memoryGB: memoryGB(for: job),
+                memoryMB: memoryMB(for: job),
                 buildCacheDirectory: buildCacheLease
             )
 

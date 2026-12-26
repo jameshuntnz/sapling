@@ -93,18 +93,19 @@ enum MemoryKill {
     /// How the outcome reads once a signature has been seen.
     ///
     /// - Parameters:
-    ///   - memoryGB: The size this container was given, or nil if never set.
+    ///   - memoryMB: The size this container was given, or nil if never set.
     ///   - confirmed: Whether the kernel's own counter said so, rather than a
     ///     build tool's wording merely suggesting it.
     /// - Returns: A message naming both the symptom and the allocation.
-    static func reason(memoryGB: Int?, confirmed: Bool = false) -> String {
+    static func reason(memoryMB: Int?, confirmed: Bool = false) -> String {
         let evidence =
             confirmed
             ? "the guest kernel OOM-killed a process in this container"
             : "a process in the container looks to have been killed for memory"
         let allocation: String
-        if let memoryGB {
-            allocation = "this container had \(memoryGB)GB (linux.memory_gb)"
+        if let memoryMB {
+            allocation =
+                "this container had \(MemorySize.describe(memoryMB)) (its `mem:` label, or linux.memory_gb)"
         } else {
             allocation =
                 "this container had \(LinuxConfig.containerDefaultMemoryGB)GB — "
