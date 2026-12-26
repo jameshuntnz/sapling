@@ -7,7 +7,7 @@ import SwiftUI
 /// and a version readout is more than a nested `var` should carry.
 struct PanelFooter: View {
     @Environment(AppModel.self) private var model
-    @Binding var showingSettings: Bool
+    @Binding var page: PanelPage
 
     var body: some View {
         HStack(spacing: 10) {
@@ -30,8 +30,15 @@ struct PanelFooter: View {
                 model.lastUpdated.map { "Refresh now — updated \($0.relativeDescription)" } ?? "Refresh now")
 
             Button {
-                model.select(jobID: nil)
-                showingSettings.toggle()
+                toggle(.stats)
+            } label: {
+                Image(systemName: "chart.bar.xaxis")
+            }
+            .help("Stats")
+            .accessibilityLabel("Stats")
+
+            Button {
+                toggle(.settings)
             } label: {
                 Image(systemName: "gearshape")
             }
@@ -48,6 +55,11 @@ struct PanelFooter: View {
         .font(.caption)
         .padding(.horizontal, Metrics.horizontalPadding)
         .padding(.vertical, 8)
+    }
+
+    private func toggle(_ target: PanelPage) {
+        model.select(jobID: nil)
+        page = page == target ? .overview : target
     }
 
     /// Pause, drain, resume.

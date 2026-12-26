@@ -61,6 +61,9 @@ struct Demo: AsyncParsableCommand {
             ISO8601DateFormatter().string(from: Date().addingTimeInterval(-8))
         )
 
+        // First, so the samples below stay at the top of the recent list.
+        try await DemoHistory.seed(store: store, nodeID: nodeID)
+
         let samples: [(String, JobPlatform, JobStatus, String, TimeInterval)] = [
             ("8801", .macos, .running, "build-and-test (macOS)", -420),
             ("8802", .linux, .running, "lint", -95),

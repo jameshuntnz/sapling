@@ -2,6 +2,12 @@ import Foundation
 import GRDB
 
 enum SaplingMigrations {
+    /// The events that mark a job's runner starting, as an SQL list.
+    ///
+    /// macOS records one and Linux the other. Shared with the query, which only
+    /// uses the index if the two match; changing it needs a new migration.
+    static let runnerStartEvents = "('runner_started', 'container_started')"
+
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
 
@@ -110,6 +116,15 @@ enum SaplingMigrations {
             try db.alter(table: "jobs") { t in
                 t.add(column: "memory_mb", .integer)
             }
+        }
+
+        // Stats need two events per job out of a table that is mostly log lines.
+        migrator.registerMigration("v8_runner_start_index") { db in
+            try db.execute(
+                sql: """
+                    CREATE INDEX idx_runs_runner_started ON runs(ts, job_id)
+                    WHERE event IN \(runnerStartEvents)
+                    """)
         }
 
         return migrator

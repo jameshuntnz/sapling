@@ -35,7 +35,7 @@ public struct SaplingClient: Sendable {
         self.session = URLSession(configuration: config)
     }
 
-    private func send<T: Decodable>(
+    func send<T: Decodable>(
         _ method: String, _ path: String, body: (any Encodable)? = nil, as type: T.Type
     ) async throws -> T {
         guard let url = URL(string: path, relativeTo: baseURL) else {

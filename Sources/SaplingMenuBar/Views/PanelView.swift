@@ -1,10 +1,17 @@
 import SaplingCore
 import SwiftUI
 
+/// What the panel shows when no job is selected.
+enum PanelPage {
+    case overview
+    case stats
+    case disk
+    case settings
+}
+
 struct PanelView: View {
     @Environment(AppModel.self) private var model
-    @State private var showingSettings = false
-    @State private var showingDisk = false
+    @State private var page = PanelPage.overview
 
     var body: some View {
         VStack(spacing: 0) {
@@ -12,17 +19,23 @@ struct PanelView: View {
                 JobDetailView(detail: detail, resources: model.selectedJobResources) {
                     model.select(jobID: nil)
                 }
-            } else if showingSettings {
-                SettingsView(isPresented: $showingSettings)
-            } else if showingDisk {
-                DiskView(isPresented: $showingDisk)
             } else {
-                overview
+                switch page {
+                case .overview: overview
+                case .stats: StatsView(isPresented: isShowing(.stats))
+                case .disk: DiskView(isPresented: isShowing(.disk))
+                case .settings: SettingsView(isPresented: isShowing(.settings))
+                }
             }
             Divider()
-            PanelFooter(showingSettings: $showingSettings)
+            PanelFooter(page: $page)
         }
         .frame(width: Metrics.panelWidth, height: Metrics.panelHeight)
+    }
+
+    /// Lets a page close itself, back to the overview.
+    private func isShowing(_ shown: PanelPage) -> Binding<Bool> {
+        Binding(get: { page == shown }, set: { page = $0 ? shown : .overview })
     }
 
     // MARK: - Overview
@@ -38,7 +51,7 @@ struct PanelView: View {
                     // you looking for a problem you caused on purpose. The
                     // banner says what is actually happening.
                     if case .failed(let message) = model.connection, !model.isRestarting {
-                        ConnectionErrorView(message: message) { showingSettings = true }
+                        ConnectionErrorView(message: message) { page = .settings }
                     }
 
                     UpdateBanner()
@@ -70,7 +83,7 @@ struct PanelView: View {
                                     title: "Node",
                                     trailing: metrics.isUnderMemoryPressure ? "under pressure" : nil)
                                 MetricsView(metrics: metrics, history: model.metricsHistory) {
-                                    showingDisk = true
+                                    page = .disk
                                 }
                             }
                         }
