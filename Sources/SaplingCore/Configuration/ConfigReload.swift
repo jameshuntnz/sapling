@@ -80,6 +80,7 @@ public enum ConfigReload {
         "linux.max_memory_gb",
         "linux.job_timeout_seconds",
         "linux.default_image",
+        "linux.builder_max_size_gb",
         "build_cache.enabled",
         "build_cache.max_size_gb",
         "update.repository",
@@ -268,6 +269,7 @@ public enum ConfigReload {
         merged.linux.maxMemoryGB = incoming.linux.maxMemoryGB
         merged.linux.jobTimeoutSeconds = incoming.linux.jobTimeoutSeconds
         merged.linux.defaultImage = incoming.linux.defaultImage
+        merged.linux.builderMaxSizeGB = incoming.linux.builderMaxSizeGB
 
         merged.buildCache = incoming.buildCache
 

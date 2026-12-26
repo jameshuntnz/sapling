@@ -182,6 +182,10 @@ public struct LinuxConfig: Codable, Sendable {
     ///
     /// One subdirectory per image: `<imagesPath>/<name>/Dockerfile`.
     public var imagesPath: String
+    /// Size in GB past which the image builder and its cache are deleted.
+    ///
+    /// Only done while no Linux job is running. 0 never does it.
+    public var builderMaxSizeGB: Int
     /// Whether to expose Rosetta translation inside the container.
     ///
     /// Apple's `container` registers Rosetta as a binfmt handler, so x86-64
@@ -214,6 +218,7 @@ public struct LinuxConfig: Codable, Sendable {
         case defaultImage = "default_image"
         case buildImages = "build_images"
         case imagesPath = "images_path"
+        case builderMaxSizeGB = "builder_max_size_gb"
         case maxConcurrent = "max_concurrent"
         case jobTimeoutSeconds = "job_timeout_seconds"
         case cpuCount = "cpu_count"
@@ -234,7 +239,8 @@ public struct LinuxConfig: Codable, Sendable {
         arch: String? = nil,
         rosetta: Bool = false,
         buildImages: Bool = true,
-        imagesPath: String = ".sapling/images"
+        imagesPath: String = ".sapling/images",
+        builderMaxSizeGB: Int = 20
     ) {
         self.enabled = enabled
         self.defaultImage = defaultImage
@@ -248,6 +254,7 @@ public struct LinuxConfig: Codable, Sendable {
         self.rosetta = rosetta
         self.buildImages = buildImages
         self.imagesPath = imagesPath
+        self.builderMaxSizeGB = builderMaxSizeGB
     }
 
     /// Creates a platform configuration.
@@ -267,5 +274,6 @@ public struct LinuxConfig: Codable, Sendable {
         rosetta = try c.decodeIfPresent(Bool.self, forKey: .rosetta) ?? false
         buildImages = try c.decodeIfPresent(Bool.self, forKey: .buildImages) ?? true
         imagesPath = try c.decodeIfPresent(String.self, forKey: .imagesPath) ?? ".sapling/images"
+        builderMaxSizeGB = try c.decodeIfPresent(Int.self, forKey: .builderMaxSizeGB) ?? 20
     }
 }

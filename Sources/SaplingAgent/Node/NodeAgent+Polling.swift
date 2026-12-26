@@ -232,7 +232,7 @@ extension NodeAgent {
     func dispatch(_ job: Job, memoryGB: Int) async {
         // Checked before the first await, and counted until the job is in
         // `runningJobs`, so a restart can never land between claim and track.
-        guard !dispatchHeld else { return }
+        guard !dispatchHeld, !(linuxDispatchHeld && job.platform == .linux) else { return }
         dispatchesInFlight += 1
         defer { dispatchesInFlight -= 1 }
 

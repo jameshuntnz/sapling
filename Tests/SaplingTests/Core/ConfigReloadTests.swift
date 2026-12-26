@@ -41,6 +41,7 @@ struct ConfigReloadTests {
         config.linux.maxMemoryGB = 16
         config.linux.jobTimeoutSeconds = 900
         config.linux.defaultImage = "ghcr.io/acme/runner:2"
+        config.linux.builderMaxSizeGB = 35
 
         config.buildCache.enabled = true
         config.buildCache.maxSizeGB = 40

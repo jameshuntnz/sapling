@@ -97,6 +97,8 @@ public actor NodeAgent {
     var dispatchesInFlight = 0
     /// Set once the node is idle and about to restart; nothing new may start.
     var dispatchHeld = false
+    /// Set while the image builder is being deleted; no Linux job may start.
+    var linuxDispatchHeld = false
     /// An update waiting for running jobs to finish.
     var pendingUpdate: PendingUpdate?
     /// Runner names minted for jobs that are still starting or running.

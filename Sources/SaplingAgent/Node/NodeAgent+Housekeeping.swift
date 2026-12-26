@@ -24,6 +24,7 @@ extension NodeAgent {
                 }
             }
             await pruneBuiltImages()
+            await resetOversizedBuilder()
             // A job cancelled mid-run cannot clean up after itself, so its
             // lease waits here rather than for the next restart.
             await buildCache.reapLeases(keeping: Set(runningJobs.keys))
