@@ -342,8 +342,10 @@ route") and from `route -n get default` on macOS.
 pointing at an address nothing listens on is worse than no `GOPROXY`. The
 guest fetches `/_sapling/health` first and falls back to fetching directly.
 
-`CacheProxySupervisor` runs one listener per gateway and starts and stops them
-as bridges appear and vanish. It binds the gateways rather than `0.0.0.0`
+`CacheProxySupervisor` starts one listener per gateway when its bridge first
+appears, and keeps it when the bridge vanishes: it serves again as soon as the
+address returns, before a container's one-shot probe. A listener that fails is
+retried on the next poll. It binds the gateways rather than `0.0.0.0`
 deliberately: the egress filter permits each job one private address, on the
 cache's port, and binding wider would put the cache on the LAN and the tailnet
 too. It follows redirects only over `https` to named hosts, since it runs
