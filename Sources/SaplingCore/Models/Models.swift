@@ -146,14 +146,25 @@ public struct Job: Codable, Sendable, Identifiable, Hashable {
     /// later config change — "which image was this built in" has to stay
     /// answerable for a job that already ran.
     public var imageRef: String?
-    /// Memory reserved for this job, in GB, once it has been sized.
+    /// Memory reserved for this job, in MB, once it has been sized.
     ///
     /// Recorded rather than recomputed for the same reason as `imageRef`, and
     /// one more: the scheduler rations memory against it, so a daemon that
     /// restarts mid-job has to know what the survivors are holding. Recomputing
     /// from config would silently change a running job's reservation the moment
     /// somebody edited a default.
-    public var memoryGB: Int?
+    ///
+    /// Falls back to `memoryGB` for a payload from a daemon that predates it.
+    public var memoryMB: Int? {
+        get { exactMemoryMB ?? memoryGB.map { $0 * MemorySize.mbPerGB } }
+        set {
+            exactMemoryMB = newValue
+            memoryGB = newValue.map(MemorySize.roundedUpGB)
+        }
+    }
+    /// `memoryMB` in whole gigabytes, rounded up, for clients that predate it.
+    public private(set) var memoryGB: Int?
+    private var exactMemoryMB: Int?
     /// The most memory this job's environment ever held, in bytes.
     ///
     /// Recorded when the job finishes, because it is what makes a `mem:` label
@@ -167,6 +178,13 @@ public struct Job: Codable, Sendable, Identifiable, Hashable {
     public var assignedJobID: String?
     /// The workflow run `assignedJobID` belongs to.
     public var assignedRunID: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, nodeID, repo, workflowRunID, platform, labels, status, name
+        case queuedAt, startedAt, completedAt, exitReason, imageRef, memoryGB
+        case exactMemoryMB = "memoryMB"
+        case peakMemoryBytes, assignedJobID, assignedRunID
+    }
 
     /// Creates a job record.
     public init(
@@ -183,7 +201,7 @@ public struct Job: Codable, Sendable, Identifiable, Hashable {
         completedAt: Date? = nil,
         exitReason: String? = nil,
         imageRef: String? = nil,
-        memoryGB: Int? = nil,
+        memoryMB: Int? = nil,
         peakMemoryBytes: Int64? = nil,
         assignedJobID: String? = nil,
         assignedRunID: String? = nil
@@ -201,7 +219,8 @@ public struct Job: Codable, Sendable, Identifiable, Hashable {
         self.completedAt = completedAt
         self.exitReason = exitReason
         self.imageRef = imageRef
-        self.memoryGB = memoryGB
+        self.exactMemoryMB = memoryMB
+        self.memoryGB = memoryMB.map(MemorySize.roundedUpGB)
         self.peakMemoryBytes = peakMemoryBytes
         self.assignedJobID = assignedJobID
         self.assignedRunID = assignedRunID

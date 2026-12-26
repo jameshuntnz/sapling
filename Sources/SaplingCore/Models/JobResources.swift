@@ -117,11 +117,15 @@ public struct JobResourcesResponse: Codable, Sendable {
     public var samples: [JobResourceSample]
     /// Gap between samples, in seconds.
     public var intervalSeconds: Int
-    /// Memory this job reserved from the node's budget, in GB.
+    /// Memory this job reserved from the node's budget, in MB.
     ///
     /// The request, as against `limits` — what the environment was actually
     /// given. They are the same today, and separating them here is what lets
     /// the panel say where the number came from and whether it was earned.
+    ///
+    /// `nil` from daemons that predate it, which send only `requestGB`.
+    public var requestMB: Int?
+    /// `requestMB` in whole gigabytes, rounded up, for clients that predate it.
     public var requestGB: Int?
     /// Whether that request came from a `mem:` label rather than the default.
     public var requestFromLabel: Bool
@@ -138,7 +142,7 @@ public struct JobResourcesResponse: Codable, Sendable {
         peak: JobResourceSample? = nil,
         samples: [JobResourceSample] = [],
         intervalSeconds: Int = 5,
-        requestGB: Int? = nil,
+        requestMB: Int? = nil,
         requestFromLabel: Bool = false,
         advice: MemoryAdvice? = nil
     ) {
@@ -150,10 +154,14 @@ public struct JobResourcesResponse: Codable, Sendable {
         self.peak = peak
         self.samples = samples
         self.intervalSeconds = intervalSeconds
-        self.requestGB = requestGB
+        self.requestMB = requestMB
+        self.requestGB = requestMB.map(MemorySize.roundedUpGB)
         self.requestFromLabel = requestFromLabel
         self.advice = advice
     }
+
+    /// Memory reserved in MB, whichever field the daemon sent it in.
+    public var reservedMB: Int? { requestMB ?? requestGB.map { $0 * MemorySize.mbPerGB } }
 
     /// The most recent sample, if there is one.
     public var latest: JobResourceSample? { samples.last }

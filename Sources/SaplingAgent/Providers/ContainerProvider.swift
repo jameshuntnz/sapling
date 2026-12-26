@@ -138,11 +138,11 @@ struct ContainerProvider: JobProvider, Sendable {
         // out-of-memory build gets rebuilt three times — the one response
         // guaranteed not to help, since it will run out of memory again.
         if exitCode != 0, await killWatch.sawKill {
-            let sized = request.memoryGB ?? config.memoryGB
+            let sized = memoryMB(for: request)
             let proven = await killWatch.confirmed
             return JobOutcome(
                 exitCode: exitCode,
-                message: MemoryKill.reason(memoryGB: sized, confirmed: proven))
+                message: MemoryKill.reason(memoryMB: sized, confirmed: proven))
         }
 
         if exitCode != 0, let address = await observed.value,
@@ -172,8 +172,8 @@ struct ContainerProvider: JobProvider, Sendable {
     func runArguments(name: String, image: String, request: JobRunRequest, envFile: String) -> [String] {
         var args = ["run", "--rm", "--name", name, "--env-file", envFile]
         if let cpu = config.cpuCount { args += ["--cpus", String(cpu)] }
-        if let memory = request.memoryGB ?? config.memoryGB {
-            args += ["--memory", "\(memory)g"]
+        if let memory = memoryMB(for: request) {
+            args += ["--memory", "\(memory)m"]
         }
         if let arch = config.arch { args += ["--arch", arch] }
         if config.rosetta { args.append("--rosetta") }
@@ -182,6 +182,11 @@ struct ContainerProvider: JobProvider, Sendable {
         }
         args += ["--entrypoint", "/bin/bash", image, "-c", runnerScript(for: request)]
         return args
+    }
+
+    /// The size this job's container gets, in MB, or nil when nothing sets one.
+    private func memoryMB(for request: JobRunRequest) -> Int? {
+        request.memoryMB ?? config.memoryGB.map { $0 * MemorySize.mbPerGB }
     }
 
     /// The actions-runner image ships `run.sh` in the runner's home.

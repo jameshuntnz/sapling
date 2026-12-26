@@ -10,6 +10,8 @@ import Testing
 /// reconcile them or the reader will conclude something is wrong.
 @Suite("Queue explanations")
 struct QueueExplainerTests {
+    let gb = MemorySize.mbPerGB
+
     func job(_ id: String, _ platform: JobPlatform, _ name: String) -> Job {
         Job(id: id, repo: "acme/widgets", platform: platform, labels: [], status: .queued, name: name)
     }
@@ -20,9 +22,9 @@ struct QueueExplainerTests {
         let reasons = QueueExplainer.explain(
             queued: [job("1", .linux, "android")],
             inUse: [.linux: 1], capacity: [.linux: 4, .macos: 2],
-            nodeCapacity: 6, committedGB: 10, budgetGB: 12,
-            sizeOf: { _ in 6 })
-        #expect(reasons["1"] == .waitingForMemory(wantsGB: 6, freeGB: 2))
+            nodeCapacity: 6, committedMB: 10 * gb, budgetMB: 12 * gb,
+            sizeOf: { _ in 6 * gb })
+        #expect(reasons["1"] == .waitingForMemory(wantsMB: 6 * gb, freeMB: 2 * gb))
         // Not the slot count, which would read as three slots going spare.
         #expect(reasons["1"]?.summary.contains("2GB free") == true)
     }
@@ -32,8 +34,8 @@ struct QueueExplainerTests {
         let reasons = QueueExplainer.explain(
             queued: [job("1", .linux, "unit tests")],
             inUse: [.linux: 4], capacity: [.linux: 4, .macos: 2],
-            nodeCapacity: 6, committedGB: 8, budgetGB: 12,
-            sizeOf: { _ in 2 })
+            nodeCapacity: 6, committedMB: 8 * gb, budgetMB: 12 * gb,
+            sizeOf: { _ in 2 * gb })
         #expect(reasons["1"] == .platformFull(inUse: 4, capacity: 4))
     }
 
@@ -46,9 +48,9 @@ struct QueueExplainerTests {
         let reasons = QueueExplainer.explain(
             queued: [job("1", .linux, "android"), job("2", .linux, "lint")],
             inUse: [.linux: 1], capacity: [.linux: 4, .macos: 2],
-            nodeCapacity: 6, committedGB: 10, budgetGB: 12,
-            sizeOf: { $0.id == "1" ? 6 : 1 })
-        #expect(reasons["1"] == .waitingForMemory(wantsGB: 6, freeGB: 2))
+            nodeCapacity: 6, committedMB: 10 * gb, budgetMB: 12 * gb,
+            sizeOf: { $0.id == "1" ? 6 * gb : gb })
+        #expect(reasons["1"] == .waitingForMemory(wantsMB: 6 * gb, freeMB: 2 * gb))
         // The 1GB job would fit in the 2GB spare, and is held anyway.
         #expect(reasons["2"] == .behindLargerJob(name: "android"))
     }
@@ -60,8 +62,8 @@ struct QueueExplainerTests {
         let reasons = QueueExplainer.explain(
             queued: [job("1", .linux, "lint")],
             inUse: [:], capacity: [.linux: 4, .macos: 2],
-            nodeCapacity: 6, committedGB: 0, budgetGB: 12,
-            sizeOf: { _ in 2 })
+            nodeCapacity: 6, committedMB: 0 * gb, budgetMB: 12 * gb,
+            sizeOf: { _ in 2 * gb })
         #expect(reasons.isEmpty)
     }
 
@@ -73,12 +75,12 @@ struct QueueExplainerTests {
         let reasons = QueueExplainer.explain(
             queued: queue,
             inUse: [:], capacity: [.linux: 4, .macos: 2],
-            nodeCapacity: 6, committedGB: 0, budgetGB: 12,
-            sizeOf: { _ in 5 })
+            nodeCapacity: 6, committedMB: 0 * gb, budgetMB: 12 * gb,
+            sizeOf: { _ in 5 * gb })
         // 5 + 5 fits in 12; the third does not.
         #expect(reasons["1"] == nil)
         #expect(reasons["2"] == nil)
-        #expect(reasons["3"] == .waitingForMemory(wantsGB: 5, freeGB: 2))
+        #expect(reasons["3"] == .waitingForMemory(wantsMB: 5 * gb, freeMB: 2 * gb))
     }
 
     @Test("the node-wide cap is reported as its own limit")
@@ -86,8 +88,8 @@ struct QueueExplainerTests {
         let reasons = QueueExplainer.explain(
             queued: [job("1", .linux, "lint")],
             inUse: [.macos: 2], capacity: [.linux: 4, .macos: 2],
-            nodeCapacity: 2, committedGB: 4, budgetGB: 12,
-            sizeOf: { _ in 2 })
+            nodeCapacity: 2, committedMB: 4 * gb, budgetMB: 12 * gb,
+            sizeOf: { _ in 2 * gb })
         #expect(reasons["1"] == .nodeFull(capacity: 2))
     }
 
@@ -110,20 +112,20 @@ struct QueueExplainerTests {
     @Test("queued jobs are sized with their platform's overhead")
     func sizedWithOverhead() {
         var vm = job("1", .macos, "check")
-        vm.memoryGB = 6
+        vm.memoryMB = 6 * gb
         let status = StatusResponse(
             version: "test",
             node: Node(id: "n", name: "n", platform: "darwin/arm64", lastSeenAt: nil, status: .online),
-            slots: [], memoryBudgetGB: 14, committedMemoryGB: 7,
+            slots: [], memoryBudgetGB: 14, committedMemoryMB: 7 * gb,
             overheadGB: ["macos": 2, "linux": 1],
             queuedJobs: 1, runningJobs: 1, completedLast24h: 0, failedLast24h: 0,
             watchedRepos: [], lastPollAt: nil, lastPollError: nil)
-        #expect(status.chargeGB(for: vm) == 8)
+        #expect(status.chargeMB(for: vm) == 8 * gb)
 
         let reasons = QueueExplainer.explain(
             queued: [vm], inUse: [.linux: 1], capacity: [.linux: 4, .macos: 2],
-            nodeCapacity: 6, committedGB: status.committedMemoryGB,
-            budgetGB: status.memoryBudgetGB, sizeOf: status.chargeGB(for:))
-        #expect(reasons["1"] == .waitingForMemory(wantsGB: 8, freeGB: 7))
+            nodeCapacity: 6, committedMB: status.reservedMB,
+            budgetMB: status.budgetMB, sizeOf: status.chargeMB(for:))
+        #expect(reasons["1"] == .waitingForMemory(wantsMB: 8 * gb, freeMB: 7 * gb))
     }
 }

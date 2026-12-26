@@ -18,7 +18,7 @@ public enum QueueReason: Sendable, Hashable {
     /// The node is running as many jobs as it will, whatever the platform.
     case nodeFull(capacity: Int)
     /// Not enough unreserved memory, with what it wants and what is free.
-    case waitingForMemory(wantsGB: Int, freeGB: Int)
+    case waitingForMemory(wantsMB: Int, freeMB: Int)
     /// Held so an older, larger job is not starved by a stream of small ones.
     case behindLargerJob(name: String)
 
@@ -30,7 +30,7 @@ public enum QueueReason: Sendable, Hashable {
         case .nodeFull(let capacity):
             "waiting — the node runs \(capacity) job(s) at once"
         case .waitingForMemory(let wants, let free):
-            "waiting for \(wants)GB — \(free)GB free"
+            "waiting for \(MemorySize.describe(wants)) — \(MemorySize.describe(free)) free"
         case .behindLargerJob(let name):
             "waiting behind \"\(name)\", which needs more memory"
         }
@@ -59,22 +59,22 @@ public enum QueueExplainer {
     ///   - inUse: Slots occupied per platform.
     ///   - capacity: Slots available per platform.
     ///   - nodeCapacity: Jobs the node runs at once, across platforms.
-    ///   - committedGB: Memory already reserved.
-    ///   - budgetGB: Memory jobs may collectively hold.
-    ///   - sizeOf: The memory a given job needs.
+    ///   - committedMB: Memory already reserved, in MB.
+    ///   - budgetMB: Memory jobs may collectively hold, in MB.
+    ///   - sizeOf: The memory a given job needs, in MB.
     /// - Returns: A reason per job id, for those that cannot start yet.
     public static func explain(
         queued: [Job],
         inUse: [JobPlatform: Int],
         capacity: [JobPlatform: Int],
         nodeCapacity: Int,
-        committedGB: Int,
-        budgetGB: Int,
+        committedMB: Int,
+        budgetMB: Int,
         sizeOf: (Job) -> Int
     ) -> [String: QueueReason] {
         var reasons: [String: QueueReason] = [:]
         var used = inUse
-        var committed = committedGB
+        var committed = committedMB
         var blocker: Job?
 
         for job in queued {
@@ -97,9 +97,9 @@ public enum QueueExplainer {
             }
 
             let wants = sizeOf(job)
-            guard committed + wants <= budgetGB else {
+            guard committed + wants <= budgetMB else {
                 reasons[job.id] = .waitingForMemory(
-                    wantsGB: wants, freeGB: max(0, budgetGB - committed))
+                    wantsMB: wants, freeMB: max(0, budgetMB - committed))
                 blocker = job
                 continue
             }

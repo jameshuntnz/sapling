@@ -104,6 +104,14 @@ enum SaplingMigrations {
             }
         }
 
+        // `memory_gb` stays and is still written, rounded up: a node rolled
+        // back to an older version reads it. Older rows are read through it.
+        migrator.registerMigration("v7_job_memory_mb") { db in
+            try db.alter(table: "jobs") { t in
+                t.add(column: "memory_mb", .integer)
+            }
+        }
+
         return migrator
     }
 }
