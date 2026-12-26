@@ -25,7 +25,8 @@ permissions:
 jobs:
   check:
     # Sapling builds itself, on the node Sapling provisioned.
-    runs-on: [self-hosted, macos, arm64]
+    # 4GB is the least the base image boots with; `-j 4` below keeps the build inside it.
+    runs-on: [self-hosted, macos, arm64, "mem:4"]
     # A self-hosted job queues indefinitely when no runner matches, so cap it
     # rather than letting a run hang until someone notices.
     timeout-minutes: 30
@@ -64,10 +65,10 @@ jobs:
           fi
 
       - name: Build
-        run: swift build --build-tests
+        run: swift build --build-tests -j 4
 
       - name: Test
-        run: swift test
+        run: swift test -j 4
 
       - name: Save build cache
         if: success() && env.SAPLING_BUILD_CACHE != ''
