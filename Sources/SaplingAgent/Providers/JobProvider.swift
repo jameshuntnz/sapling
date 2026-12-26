@@ -13,6 +13,9 @@ struct JobRunRequest: Sendable {
     let labels: [String]
     /// Container image for Linux jobs; ignored by the macOS provider.
     let image: String?
+    /// How to tell whether the job GitHub hands this runner may use `image`;
+    /// `nil` when no repository defined it.
+    let imageCheck: ImageCheck?
     let environment: [String: String]
     /// The host cache proxy's settings, or `nil` when caching is off.
     ///
@@ -44,6 +47,7 @@ struct JobRunRequest: Sendable {
         jitConfig: String,
         labels: [String],
         image: String? = nil,
+        imageCheck: ImageCheck? = nil,
         environment: [String: String] = [:],
         cache: CacheConfig? = nil,
         bootTimeout: Duration = .seconds(300),
@@ -57,6 +61,7 @@ struct JobRunRequest: Sendable {
         self.jitConfig = jitConfig
         self.labels = labels
         self.image = image
+        self.imageCheck = imageCheck
         self.environment = environment
         self.cache = cache
         self.bootTimeout = bootTimeout

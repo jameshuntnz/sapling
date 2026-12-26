@@ -135,6 +135,8 @@ struct FakeGitHubServer {
                 """)
         }
 
+        addCommitRoutes(to: app, fixtures: fixtures)
+
         app.post("repos", ":owner", ":repo", "actions", "runs", ":runID", "cancel") { request -> Response in
             state.recordCancelledRun(Int64(request.parameters.get("runID") ?? "0") ?? 0)
             return Response(status: .accepted)
@@ -191,6 +193,24 @@ struct FakeGitHubServer {
             throw ProviderError("fake GitHub server reported no bound port")
         }
         return FakeGitHubServer(app: app, state: state, baseURL: "http://127.0.0.1:\(boundPort)")
+    }
+
+    /// A run's commit, and the image definition at a commit.
+    private static func addCommitRoutes(to app: Application, fixtures: FakeGitHubFixtures) {
+        app.get("repos", ":owner", ":repo", "actions", "runs", ":runID") { request -> Response in
+            let runID = Int64(request.parameters.get("runID") ?? "") ?? 0
+            guard let commit = fixtures.commitByRun[runID] else {
+                return json(#"{"message":"Not Found"}"#, status: .notFound)
+            }
+            return json(#"{"id":\#(runID),"head_sha":"\#(commit)"}"#)
+        }
+        app.get("repos", ":owner", ":repo", "contents", ".sapling", "images") { request -> Response in
+            let commit = (try? request.query.get(String.self, at: "ref")) ?? ""
+            guard let tree = fixtures.imageTreeByCommit[commit] else {
+                return json(#"{"message":"Not Found"}"#, status: .notFound)
+            }
+            return json(#"[{"name":"ci","path":".sapling/images/ci","type":"dir","sha":"\#(tree)"}]"#)
+        }
     }
 
     private static func listRunners(fixtures: FakeGitHubFixtures, state: FakeGitHubState) -> Response {

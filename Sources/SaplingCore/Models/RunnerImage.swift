@@ -27,6 +27,12 @@ public enum RunnerImageSelector {
     /// requests memory ineligible everywhere.
     public static let memoryLabelPrefix = "mem:"
 
+    /// Label prefix that ties a job to runners started for the same commit.
+    ///
+    /// Never read, only carried onto the runner: GitHub matches it like any
+    /// other label, so jobs whose values differ cannot take each other's runner.
+    public static let commitLabelPrefix = "commit:"
+
     /// Splits runner labels into capability labels and the requested image.
     ///
     /// Returns `nil` for the image when no selector is present, which is the
@@ -59,7 +65,7 @@ public enum RunnerImageSelector {
                 image = String(label.dropFirst(labelPrefix.count))
             } else if label.hasPrefix(memoryLabelPrefix) {
                 memoryMB = parseMemoryMB(String(label.dropFirst(memoryLabelPrefix.count)))
-            } else {
+            } else if !label.hasPrefix(commitLabelPrefix) {
                 capabilities.append(label)
             }
         }
@@ -82,7 +88,8 @@ public enum RunnerImageSelector {
     /// - Parameter labels: The `runs-on` labels from the workflow.
     /// - Returns: Only the selectors, in the order they appeared.
     public static func selectors(in labels: [String]) -> [String] {
-        labels.filter { $0.hasPrefix(labelPrefix) || $0.hasPrefix(memoryLabelPrefix) }
+        let prefixes = [labelPrefix, memoryLabelPrefix, commitLabelPrefix]
+        return labels.filter { label in prefixes.contains { label.hasPrefix($0) } }
     }
 
     /// The `mem:` label `parse` could not read, if there is one.

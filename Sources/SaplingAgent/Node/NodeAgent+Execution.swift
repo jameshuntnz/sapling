@@ -70,7 +70,7 @@ extension NodeAgent {
             )
 
             try await store.updateJobStatus(id: job.id, status: .running)
-            if let image { try? await store.setJobImageRef(id: job.id, imageRef: image) }
+            if let image { try? await store.setJobImageRef(id: job.id, imageRef: image.tag) }
             buildCacheLease = await leaseBuildCache(for: job, events: events)
 
             let request = JobRunRequest(
@@ -79,7 +79,8 @@ extension NodeAgent {
                 runnerName: runnerName,
                 jitConfig: jitConfig,
                 labels: labels,
-                image: image,
+                image: image?.tag,
+                imageCheck: image?.check,
                 // Cache settings are not passed as variables. They used to be,
                 // resolved against `interfaces.first.address` — whichever
                 // bridge came up first — so a container on `192.168.64.x` and
@@ -218,11 +219,11 @@ extension NodeAgent {
     /// A job that names no image never costs an API call — the node's default
     /// is returned directly. Only an `image:` selector triggers the lookup of
     /// the commit the image must be built from.
-    func resolveImage(for job: Job, events: any EventSink) async throws -> String? {
+    func resolveImage(for job: Job, events: any EventSink) async throws -> RunnerImageBuilder.Resolved? {
         guard job.platform == .linux else { return nil }
 
         let selector = RunnerImageSelector.split(job.labels).image
-        guard let selector else { return config.linux.defaultImage }
+        guard let selector else { return .init(tag: config.linux.defaultImage) }
 
         // head_sha isn't carried on the queued-job record, and re-reading the
         // job is cheaper than a column that would be wrong after a re-run.

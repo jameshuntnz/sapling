@@ -15,6 +15,14 @@ import SaplingCore
 /// when the image definition changes, and a commit that touches only
 /// application code resolves to a tag that already exists.
 struct RunnerImageBuilder: Sendable {
+    /// The image a job runs in, and how to check another job may share it.
+    struct Resolved: Sendable {
+        /// What to hand `container run`.
+        let tag: String
+        /// Set only for an image the repository defines.
+        var check: ImageCheck?
+    }
+
     let config: LinuxConfig
     let github: GitHubClient
 
@@ -40,8 +48,8 @@ struct RunnerImageBuilder: Sendable {
         repo: String,
         ref: String?,
         events: any EventSink
-    ) async throws -> String {
-        guard let imageName else { return config.defaultImage }
+    ) async throws -> Resolved {
+        guard let imageName else { return Resolved(tag: config.defaultImage) }
 
         guard RunnerImageSelector.isValidName(imageName) else {
             throw ProviderError(
@@ -68,9 +76,10 @@ struct RunnerImageBuilder: Sendable {
         }
 
         let image = RunnerImageRef(name: imageName, repo: repo, treeSHA: treeSHA)
+        let resolved = Resolved(tag: image.tag, check: check(for: image, commit: ref))
         if await Self.imageExists(tag: image.tag) {
             await events.log("image \(imageName) is current (\(image.tag))")
-            return image.tag
+            return resolved
         }
 
         await events.record(RunEventName.imageBuildStarted, detail: image.tag)
@@ -81,7 +90,7 @@ struct RunnerImageBuilder: Sendable {
             throw error
         }
         await events.record(RunEventName.imageBuildFinished, detail: image.tag)
-        return image.tag
+        return resolved
     }
 
     // MARK: - Building

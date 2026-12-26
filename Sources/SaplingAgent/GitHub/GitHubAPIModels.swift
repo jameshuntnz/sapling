@@ -60,6 +60,8 @@ struct WorkflowRun: Decodable {
     /// admission; the build cache's promotion rule does read it.
     let event: String?
     let headBranch: String?
+    /// The commit the run is for, which is also every one of its jobs'.
+    var headSha: String? = nil
     /// Where the run's code came from, and the whole basis for admitting it.
     ///
     /// See `ForkPolicy`: this is compared by name against the watched
