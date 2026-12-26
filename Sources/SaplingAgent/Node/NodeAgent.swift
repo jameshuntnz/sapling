@@ -123,6 +123,10 @@ public actor NodeAgent {
     /// How many runs have been refused on provenance since the daemon started.
     var forkRunsRefused = 0
     var networkGuardApplied = false
+    /// Free bytes on the node's volume, or `nil` when unknown.
+    let freeDiskBytes: @Sendable () -> Int64?
+    /// Whether the last pass held jobs for want of disk, so it is logged once.
+    var heldForDisk = false
     /// Build output kept between jobs; used only when `[build_cache]` is on.
     let buildCache = BuildCache()
 
@@ -142,7 +146,8 @@ public actor NodeAgent {
             store: store,
             configURL: configURL,
             macProvider: config.macos.enabled ? TartProvider(config: config.macos) : nil,
-            linuxProvider: config.linux.enabled ? ContainerProvider(config: config.linux) : nil
+            linuxProvider: config.linux.enabled ? ContainerProvider(config: config.linux) : nil,
+            freeDiskBytes: { DiskSpace.volume(at: SaplingPaths.home)?.free }
         )
     }
 
@@ -159,8 +164,10 @@ public actor NodeAgent {
         macProvider: (any JobProvider)?,
         linuxProvider: (any JobProvider)?,
         conclusionAttempts: Int = NodeAgent.defaultConclusionAttempts,
-        conclusionRetryDelay: Duration = NodeAgent.defaultConclusionRetryDelay
+        conclusionRetryDelay: Duration = NodeAgent.defaultConclusionRetryDelay,
+        freeDiskBytes: @escaping @Sendable () -> Int64? = { nil }
     ) {
+        self.freeDiskBytes = freeDiskBytes
         self.conclusionAttempts = conclusionAttempts
         self.conclusionRetryDelay = conclusionRetryDelay
         self.config = config

@@ -14,11 +14,12 @@ extension NodeAgent {
     var builderLimitDescription: String {
         let limit = config.linux.builderMaxSizeGB
         return limit > 0
-            ? "Reset automatically above \(limit)GB, when no Linux job is running."
+            ? "Reset automatically above \(limit)GB, or when disk is low, if no Linux job is running."
             : "Never reset automatically."
     }
 
-    /// Resets the builder if its cache has outgrown `linux.builder_max_size_gb`.
+    /// Resets the builder if its cache has outgrown `linux.builder_max_size_gb`,
+    /// or if jobs are being held for want of disk.
     func resetOversizedBuilder() async {
         guard config.linux.enabled, config.linux.builderMaxSizeGB > 0 else { return }
         await resetBuilder(ifOversized: await builderBytes()) { try await Self.deleteBuilder() }
@@ -27,10 +28,11 @@ extension NodeAgent {
     /// The decision behind `resetOversizedBuilder`, apart from measuring and deleting.
     func resetBuilder(ifOversized bytes: Int64?, delete: () async throws -> Void) async {
         let limit = config.linux.builderMaxSizeGB
-        guard limit > 0, let bytes, bytes > Int64(limit) * 1_073_741_824 else { return }
+        let diskLow = config.node.isDiskLow(freeBytes: freeDiskBytes())
+        guard limit > 0, let bytes, diskLow || bytes > Int64(limit) * 1_073_741_824 else { return }
         do {
             guard try await withLinuxIdle(delete) else { return }
-            Log.info("reset the image builder: its cache was over \(limit)GB")
+            Log.info("reset the image builder: \(diskLow ? "disk is low" : "its cache was over \(limit)GB")")
         } catch {
             Log.warn("could not reset the image builder: \(error.localizedDescription)")
         }

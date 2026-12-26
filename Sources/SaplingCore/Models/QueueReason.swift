@@ -21,6 +21,8 @@ public enum QueueReason: Sendable, Hashable {
     case waitingForMemory(wantsMB: Int, freeMB: Int)
     /// Held so an older, larger job is not starved by a stream of small ones.
     case behindLargerJob(name: String)
+    /// The node has too little free disk to start anything.
+    case lowDisk(freeBytes: Int64, minimumGB: Int)
 
     /// One line, phrased for someone asking why their job has not started.
     public var summary: String {
@@ -33,6 +35,8 @@ public enum QueueReason: Sendable, Hashable {
             "waiting for \(MemorySize.describe(wants)) — \(MemorySize.describe(free)) free"
         case .behindLargerJob(let name):
             "waiting behind \"\(name)\", which needs more memory"
+        case .lowDisk(let free, let minimum):
+            "waiting for disk space (\(free / 1_073_741_824)GB free, needs \(minimum)GB)"
         }
     }
 }
@@ -61,6 +65,7 @@ public enum QueueExplainer {
     ///   - nodeCapacity: Jobs the node runs at once, across platforms.
     ///   - committedMB: Memory already reserved, in MB.
     ///   - budgetMB: Memory jobs may collectively hold, in MB.
+    ///   - lowDisk: Set when the node is holding every job for want of disk.
     ///   - sizeOf: The memory a given job needs, in MB.
     /// - Returns: A reason per job id, for those that cannot start yet.
     public static func explain(
@@ -70,8 +75,12 @@ public enum QueueExplainer {
         nodeCapacity: Int,
         committedMB: Int,
         budgetMB: Int,
+        lowDisk: QueueReason? = nil,
         sizeOf: (Job) -> Int
     ) -> [String: QueueReason] {
+        if let lowDisk {
+            return Dictionary(queued.map { ($0.id, lowDisk) }, uniquingKeysWith: { first, _ in first })
+        }
         var reasons: [String: QueueReason] = [:]
         var used = inUse
         var committed = committedMB

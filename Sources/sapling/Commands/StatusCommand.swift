@@ -99,6 +99,7 @@ struct Status: AsyncParsableCommand {
             queued: queued, inUse: inUse, capacity: capacity,
             nodeCapacity: status.nodeCapacity,
             committedMB: status.reservedMB, budgetMB: status.budgetMB,
+            lowDisk: status.lowDiskReason,
             sizeOf: status.chargeMB(for:))
         let waiting = queued.filter { reasons[$0.id] != nil }
         guard !waiting.isEmpty else { return }

@@ -102,6 +102,7 @@ struct ControlPlane: Sendable {
             awaitingAssignment: await agent?.awaitingAssignment(),
             diskTotalBytes: disk?.total,
             diskFreeBytes: disk?.free,
+            minFreeDiskGB: live.node.minFreeDiskGB,
             pendingUpdate: await agent?.pendingUpdateVersion
         )
     }

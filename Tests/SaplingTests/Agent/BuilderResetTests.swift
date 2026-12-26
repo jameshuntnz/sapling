@@ -9,7 +9,9 @@ import Testing
 struct BuilderResetTests {
     let gigabyte: Int64 = 1_073_741_824
 
-    func agent(limitGB: Int = 20, running platform: JobPlatform? = nil) async throws -> NodeAgent {
+    func agent(
+        limitGB: Int = 20, running platform: JobPlatform? = nil, freeGB: Int64? = nil
+    ) async throws -> NodeAgent {
         var config = SaplingConfig()
         config.linux.builderMaxSizeGB = limitGB
         let store = try SaplingStore(inMemoryNamed: UUID().uuidString)
@@ -17,7 +19,9 @@ struct BuilderResetTests {
             try await store.saveJob(
                 Job(id: "1", repo: "acme/widgets", platform: platform, labels: [], status: .running))
         }
-        return NodeAgent(config: config, store: store)
+        let free = freeGB.map { $0 * gigabyte }
+        return NodeAgent(
+            config: config, store: store, macProvider: nil, linuxProvider: nil, freeDiskBytes: { free })
     }
 
     /// Whether a builder of this size gets deleted.
@@ -33,6 +37,13 @@ struct BuilderResetTests {
         #expect(await resets(agent, bytes: 20 * gigabyte + 1))
         #expect(await !resets(agent, bytes: 20 * gigabyte))
         #expect(await !resets(agent, bytes: nil))
+    }
+
+    @Test("low disk resets a builder of any size, unless resets are off")
+    func lowDiskResets() async throws {
+        #expect(await resets(try await agent(freeGB: 5), bytes: gigabyte))
+        #expect(await !resets(try await agent(freeGB: 50), bytes: gigabyte))
+        #expect(await !resets(try await agent(limitGB: 0, freeGB: 5), bytes: gigabyte))
     }
 
     @Test("a limit of 0 turns it off")

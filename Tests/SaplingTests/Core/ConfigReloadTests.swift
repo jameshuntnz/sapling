@@ -28,6 +28,7 @@ struct ConfigReloadTests {
         config.node.environmentOverheadGB = 3
         config.node.containerOverheadGB = 2
         config.node.serializePlatforms = true
+        config.node.minFreeDiskGB = 25
 
         config.macos.maxConcurrent = 1
         config.macos.labels = ["self-hosted", "macos"]

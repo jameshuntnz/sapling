@@ -11,6 +11,7 @@ name = "mac-mini-01"
 memory_reserve_gb = 2         # kept for the host; the rest is the job budget
 environment_overhead_gb = 2   # charged per macOS VM on top of its size
 container_overhead_gb = 1     # charged per Linux container on top of its size
+min_free_disk_gb = 15         # start no job with less free disk than this; 0 never holds
 
 [server]
 bind = "tailscale"   # or "loopback", or an explicit address
@@ -75,7 +76,7 @@ does the same from the node itself. Neither restarts anything, which matters
 because a restart fails whatever job is mid-build — up to two hours of it.
 
 Only the fields the daemon reads at the point of use change live: the poll
-list and interval, the concurrency and memory ceilings, the labels, the Linux
+list and interval, the concurrency, memory and disk limits, the labels, the Linux
 default image and builder size limit, and the whole `[update]` section. Everything else was consumed
 once — the listener is bound, the providers hold their platform settings, the
 pf anchor is written — so a reload **reports** those and leaves them alone
@@ -241,7 +242,8 @@ Unused built images are pruned after 30 days, by reference rather than age — a
 image a job still points at is kept however old it is.
 
 The image builder's own layer cache only grows, so the node deletes the builder
-once it passes `builder_max_size_gb`, waiting until no Linux job is running. The
+once it passes `builder_max_size_gb`, or whenever free disk is below
+`node.min_free_disk_gb`, waiting until no Linux job is running. The
 next image build then starts from scratch.
 
 Two things worth knowing before enabling this:

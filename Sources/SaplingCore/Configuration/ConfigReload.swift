@@ -69,6 +69,7 @@ public enum ConfigReload {
         "node.environment_overhead_gb",
         "node.container_overhead_gb",
         "node.serialize_platforms",
+        "node.min_free_disk_gb",
         "macos.max_concurrent",
         "macos.labels",
         "macos.memory_gb",
@@ -256,6 +257,7 @@ public enum ConfigReload {
         merged.node.environmentOverheadGB = incoming.node.environmentOverheadGB
         merged.node.containerOverheadGB = incoming.node.containerOverheadGB
         merged.node.serializePlatforms = incoming.node.serializePlatforms
+        merged.node.minFreeDiskGB = incoming.node.minFreeDiskGB
 
         merged.macos.maxConcurrent = incoming.macos.maxConcurrent
         merged.macos.labels = incoming.macos.labels
