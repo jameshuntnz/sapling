@@ -77,17 +77,20 @@ struct StoreTests {
             Node(id: "mini", name: "mini", platform: "darwin/arm64", lastSeenAt: Date(), status: .online))
 
         var vm = makeJob("1", platform: .macos, status: .running)
-        vm.memoryGB = 5
+        vm.memoryMB = 5 * 1024
         var container = makeJob("2", platform: .linux, status: .running)
-        container.memoryGB = 6
+        container.memoryMB = 512
         try await store.saveJob(vm)
         try await store.saveJob(container)
         try await store.saveJob(makeJob("3", platform: .linux, status: .queued))
 
         let overhead: [JobPlatform: Int] = [.macos: 2, .linux: 1]
-        #expect(try await store.committedMemoryGB(fallbackGB: 8, overheadGB: overhead) == 14)
+        #expect(
+            try await store.committedMemoryMB(fallbackMB: 8 * 1024, overheadGB: overhead) == 8 * 1024 + 512)
         // A platform the caller left out is charged the largest overhead given.
-        #expect(try await store.committedMemoryGB(fallbackGB: 8, overheadGB: [.macos: 2]) == 15)
+        #expect(
+            try await store.committedMemoryMB(fallbackMB: 8 * 1024, overheadGB: [.macos: 2]) == 9 * 1024 + 512
+        )
     }
 
     /// After an unclean shutdown the VMs are gone but the rows still say

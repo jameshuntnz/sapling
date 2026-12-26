@@ -11,6 +11,8 @@ import Testing
 /// deliberately rather than inherited from whatever the tool defaults to.
 @Suite("Job sizing")
 struct JobSizingTests {
+    let gb = MemorySize.mbPerGB
+
     func config(_ mutate: (inout SaplingConfig) -> Void = { _ in }) -> SaplingConfig {
         var c = SaplingConfig()
         c.linux.memoryGB = 2
@@ -23,33 +25,33 @@ struct JobSizingTests {
     func labelWins() {
         let c = config()
         #expect(
-            JobSizing.memoryGB(
-                labels: ["self-hosted", "linux", "mem:6"], platform: .linux, config: c) == 6)
+            JobSizing.memoryMB(
+                labels: ["self-hosted", "linux", "mem:6"], platform: .linux, config: c) == 6 * gb)
         #expect(
-            JobSizing.memoryGB(labels: ["self-hosted", "linux"], platform: .linux, config: c) == 2)
+            JobSizing.memoryMB(labels: ["self-hosted", "linux"], platform: .linux, config: c) == 2 * gb)
         #expect(
-            JobSizing.memoryGB(labels: ["self-hosted", "macos"], platform: .macos, config: c) == 6)
+            JobSizing.memoryMB(labels: ["self-hosted", "macos"], platform: .macos, config: c) == 6 * gb)
     }
 
     @Test("reads both 6 and 6g")
     func parsesSuffixes() {
-        #expect(RunnerImageSelector.parseMemoryGB("6") == 6)
-        #expect(RunnerImageSelector.parseMemoryGB("6g") == 6)
-        #expect(RunnerImageSelector.parseMemoryGB("6G") == 6)
-        #expect(RunnerImageSelector.parseMemoryGB("6gb") == 6)
+        #expect(RunnerImageSelector.parseMemoryMB("6") == 6 * gb)
+        #expect(RunnerImageSelector.parseMemoryMB("6g") == 6 * gb)
+        #expect(RunnerImageSelector.parseMemoryMB("6G") == 6 * gb)
+        #expect(RunnerImageSelector.parseMemoryMB("6gb") == 6 * gb)
     }
 
     /// Guessing at a malformed size would hand a build silently less memory
     /// than the workflow asked for — the exact failure the label prevents.
     @Test("an unparseable size falls back rather than guessing")
     func rejectsNonsense() {
-        #expect(RunnerImageSelector.parseMemoryGB("lots") == nil)
-        #expect(RunnerImageSelector.parseMemoryGB("") == nil)
-        #expect(RunnerImageSelector.parseMemoryGB("0") == nil)
-        #expect(RunnerImageSelector.parseMemoryGB("-4") == nil)
+        #expect(RunnerImageSelector.parseMemoryMB("lots") == nil)
+        #expect(RunnerImageSelector.parseMemoryMB("") == nil)
+        #expect(RunnerImageSelector.parseMemoryMB("0") == nil)
+        #expect(RunnerImageSelector.parseMemoryMB("-4") == nil)
         let c = config()
         #expect(
-            JobSizing.memoryGB(labels: ["linux", "mem:huge"], platform: .linux, config: c) == 2)
+            JobSizing.memoryMB(labels: ["linux", "mem:huge"], platform: .linux, config: c) == 2 * gb)
     }
 
     /// The trap `image:` already documents: a selector left among the
@@ -61,14 +63,14 @@ struct JobSizingTests {
             ["self-hosted", "linux", "arm64", "image:android", "mem:6"])
         #expect(parsed.capabilities == ["self-hosted", "linux", "arm64"])
         #expect(parsed.image == "android")
-        #expect(parsed.memoryGB == 6)
+        #expect(parsed.memoryMB == 6 * gb)
     }
 
     @Test("a request is clamped to the platform ceiling")
     func clampsToCeiling() {
         let c = config { $0.linux.maxMemoryGB = 8 }
-        #expect(JobSizing.memoryGB(labels: ["mem:32"], platform: .linux, config: c) == 8)
-        #expect(JobSizing.memoryGB(labels: ["mem:4"], platform: .linux, config: c) == 4)
+        #expect(JobSizing.memoryMB(labels: ["mem:32"], platform: .linux, config: c) == 8 * gb)
+        #expect(JobSizing.memoryMB(labels: ["mem:4"], platform: .linux, config: c) == 4 * gb)
     }
 
     // MARK: - Refusing what can never run
@@ -76,7 +78,8 @@ struct JobSizingTests {
     /// A job asking for more than the machine has is not waiting for capacity.
     @Test("a request beyond the node's whole budget is refused, not queued")
     func refusesImpossible() {
-        let reason = JobSizing.unschedulableReason(memoryGB: 32, budgetGB: 12, overheadGB: 0, ceilingGB: nil)
+        let reason = JobSizing.unschedulableReason(
+            memoryMB: 32 * gb, platform: .linux, budgetGB: 12, overheadGB: 0, ceilingGB: nil)
         #expect(reason != nil)
         #expect(reason?.contains("32GB") == true)
         #expect(reason?.contains("12GB") == true)
@@ -86,15 +89,19 @@ struct JobSizingTests {
 
     @Test("a request over the platform ceiling names the setting")
     func refusesOverCeiling() {
-        let reason = JobSizing.unschedulableReason(memoryGB: 16, budgetGB: 64, overheadGB: 0, ceilingGB: 8)
+        let reason = JobSizing.unschedulableReason(
+            memoryMB: 16 * gb, platform: .linux, budgetGB: 64, overheadGB: 0, ceilingGB: 8)
         #expect(reason?.contains("max_memory_gb") == true)
     }
 
     @Test("what fits is not refused")
     func allowsFitting() {
-        #expect(JobSizing.unschedulableReason(memoryGB: 6, budgetGB: 12, overheadGB: 0, ceilingGB: 8) == nil)
         #expect(
-            JobSizing.unschedulableReason(memoryGB: nil, budgetGB: 12, overheadGB: 0, ceilingGB: 8) == nil)
+            JobSizing.unschedulableReason(
+                memoryMB: 6 * gb, platform: .linux, budgetGB: 12, overheadGB: 0, ceilingGB: 8) == nil)
+        #expect(
+            JobSizing.unschedulableReason(
+                memoryMB: nil, platform: .linux, budgetGB: 12, overheadGB: 0, ceilingGB: 8) == nil)
     }
 
     // MARK: - Admission
@@ -105,10 +112,10 @@ struct JobSizingTests {
     /// largest job wastes most of the machine.
     @Test("admission is decided by memory, not by counting")
     func admissionByMemory() {
-        #expect(JobSizing.fits(memoryGB: 2, committedGB: 6, budgetGB: 12))
-        #expect(JobSizing.fits(memoryGB: 6, committedGB: 6, budgetGB: 12))
-        #expect(!JobSizing.fits(memoryGB: 6, committedGB: 8, budgetGB: 12))
-        #expect(!JobSizing.fits(memoryGB: 2, committedGB: 12, budgetGB: 12))
+        #expect(JobSizing.fits(memoryMB: 2 * gb, committedMB: 6 * gb, budgetMB: 12 * gb))
+        #expect(JobSizing.fits(memoryMB: 6 * gb, committedMB: 6 * gb, budgetMB: 12 * gb))
+        #expect(!JobSizing.fits(memoryMB: 6 * gb, committedMB: 8 * gb, budgetMB: 12 * gb))
+        #expect(!JobSizing.fits(memoryMB: 2 * gb, committedMB: 12 * gb, budgetMB: 12 * gb))
     }
 
     /// Where the size is unknown, the charge has to guess high.
@@ -136,13 +143,15 @@ struct JobSizingTests {
     @Test("a job larger than the whole budget can never be waited for")
     func impossibleJobNeverBlocks() {
         // Never fits, whatever else finishes: committed is already zero.
-        #expect(!JobSizing.fits(memoryGB: 32, committedGB: 0, budgetGB: 12))
+        #expect(!JobSizing.fits(memoryMB: 32 * gb, committedMB: 0 * gb, budgetMB: 12 * gb))
         // Which is exactly why it must be identifiable as impossible, not
         // merely as not-fitting-right-now.
         #expect(
-            JobSizing.unschedulableReason(memoryGB: 32, budgetGB: 12, overheadGB: 0, ceilingGB: nil) != nil)
+            JobSizing.unschedulableReason(
+                memoryMB: 32 * gb, platform: .linux, budgetGB: 12, overheadGB: 0, ceilingGB: nil) != nil)
         #expect(
-            JobSizing.unschedulableReason(memoryGB: 12, budgetGB: 12, overheadGB: 0, ceilingGB: nil) == nil)
+            JobSizing.unschedulableReason(
+                memoryMB: 12 * gb, platform: .linux, budgetGB: 12, overheadGB: 0, ceilingGB: nil) == nil)
     }
 
     /// The failure that cost a debugging cycle and a million page-outs.
@@ -159,12 +168,13 @@ struct JobSizingTests {
         let budget = node.memoryBudgetGB(totalGB: 16)
         #expect(budget == 12)
 
-        #expect(JobSizing.fits(memoryGB: 8, committedGB: 0, budgetGB: budget))
-        #expect(!JobSizing.fits(memoryGB: 8, committedGB: 8, budgetGB: budget))
+        #expect(JobSizing.fits(memoryMB: 8 * gb, committedMB: 0 * gb, budgetMB: budget * gb))
+        #expect(!JobSizing.fits(memoryMB: 8 * gb, committedMB: 8 * gb, budgetMB: budget * gb))
         // And it is a job worth waiting for, not one to refuse outright: it
         // runs perfectly well once the first VM finishes.
         #expect(
-            JobSizing.unschedulableReason(memoryGB: 8, budgetGB: budget, overheadGB: 0, ceilingGB: nil) == nil
+            JobSizing.unschedulableReason(
+                memoryMB: 8 * gb, platform: .linux, budgetGB: budget, overheadGB: 0, ceilingGB: nil) == nil
         )
     }
 
@@ -189,18 +199,21 @@ struct JobSizingTests {
         let node = NodeConfig()
         let budget = node.memoryBudgetGB(totalGB: 16)
         #expect(budget == 14)
-        #expect(node.chargeGB(memoryGB: 6, platform: .macos) == 8)
+        #expect(node.chargeMB(memoryMB: 6 * gb, platform: .macos) == 8 * gb)
 
         #expect(
             !JobSizing.fits(
-                memoryGB: node.chargeGB(memoryGB: 6, platform: .macos), committedGB: 8, budgetGB: budget))
+                memoryMB: node.chargeMB(memoryMB: 6 * gb, platform: .macos), committedMB: 8 * gb,
+                budgetMB: budget * gb))
         #expect(
             JobSizing.fits(
-                memoryGB: node.chargeGB(memoryGB: 5, platform: .macos), committedGB: 7, budgetGB: budget))
+                memoryMB: node.chargeMB(memoryMB: 5 * gb, platform: .macos), committedMB: 7 * gb,
+                budgetMB: budget * gb))
         // A single job is never worse off than before: 12GB alone still fits.
         #expect(
             JobSizing.fits(
-                memoryGB: node.chargeGB(memoryGB: 12, platform: .macos), committedGB: 0, budgetGB: budget))
+                memoryMB: node.chargeMB(memoryMB: 12 * gb, platform: .macos), committedMB: 0 * gb,
+                budgetMB: budget * gb))
     }
 
     /// A container's footprint is its guest plus about 0.3GB, not a VM's 2GB.
@@ -211,24 +224,27 @@ struct JobSizingTests {
     func containerOverheadIsSmaller() {
         let node = NodeConfig()
         let budget = node.memoryBudgetGB(totalGB: 16)
-        #expect(node.chargeGB(memoryGB: 6, platform: .linux) == 7)
+        #expect(node.chargeMB(memoryMB: 6 * gb, platform: .linux) == 7 * gb)
         #expect(
             JobSizing.fits(
-                memoryGB: node.chargeGB(memoryGB: 6, platform: .linux), committedGB: 7, budgetGB: budget))
+                memoryMB: node.chargeMB(memoryMB: 6 * gb, platform: .linux), committedMB: 7 * gb,
+                budgetMB: budget * gb))
         // A VM beside the container is still charged its full overhead.
         #expect(
             !JobSizing.fits(
-                memoryGB: node.chargeGB(memoryGB: 6, platform: .macos), committedGB: 7, budgetGB: budget))
+                memoryMB: node.chargeMB(memoryMB: 6 * gb, platform: .macos), committedMB: 7 * gb,
+                budgetMB: budget * gb))
         #expect(node.overheadByPlatform == [.macos: 2, .linux: 1])
     }
 
     @Test("a request that fits only without its overhead is refused, and says so")
     func overheadCountsTowardRefusal() {
         let reason = JobSizing.unschedulableReason(
-            memoryGB: 13, budgetGB: 14, overheadGB: 2, ceilingGB: nil)
+            memoryMB: 13 * gb, platform: .linux, budgetGB: 14, overheadGB: 2, ceilingGB: nil)
         #expect(reason?.contains("15GB with its environment") == true)
         #expect(
-            JobSizing.unschedulableReason(memoryGB: 12, budgetGB: 14, overheadGB: 2, ceilingGB: nil) == nil)
+            JobSizing.unschedulableReason(
+                memoryMB: 12 * gb, platform: .linux, budgetGB: 14, overheadGB: 2, ceilingGB: nil) == nil)
     }
 
     /// An override states the budget instead of deriving it.
@@ -253,10 +269,11 @@ struct JobSizingTests {
         node.memoryReserveGB = 4
         let budget = node.memoryBudgetGB(totalGB: 6)
         #expect(budget == 2)
-        #expect(JobSizing.fits(memoryGB: 2, committedGB: 0, budgetGB: budget))
+        #expect(JobSizing.fits(memoryMB: 2 * gb, committedMB: 0 * gb, budgetMB: budget * gb))
         // And refuses, rather than silently queueing, what it cannot hold.
         #expect(
-            JobSizing.unschedulableReason(memoryGB: 8, budgetGB: budget, overheadGB: 0, ceilingGB: nil) != nil
+            JobSizing.unschedulableReason(
+                memoryMB: 8 * gb, platform: .linux, budgetGB: budget, overheadGB: 0, ceilingGB: nil) != nil
         )
     }
 }

@@ -107,7 +107,7 @@ struct ProviderTests {
         #expect(tuned.contains("--rosetta"))
         #expect(zip(tuned, tuned.dropFirst()).contains { $0 == "--arch" && $1 == "arm64" })
         #expect(zip(tuned, tuned.dropFirst()).contains { $0 == "--cpus" && $1 == "6" })
-        #expect(zip(tuned, tuned.dropFirst()).contains { $0 == "--memory" && $1 == "10g" })
+        #expect(zip(tuned, tuned.dropFirst()).contains { $0 == "--memory" && $1 == "10240m" })
 
         // The image and its command stay last — `container` treats everything
         // after the image name as the container's own argv.

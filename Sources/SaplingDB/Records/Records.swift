@@ -60,6 +60,8 @@ struct JobRecord: Codable, FetchableRecord, PersistableRecord {
     var completedAt: Date?
     var exitReason: String?
     var imageRef: String?
+    var memoryMB: Int?
+    /// `memoryMB` rounded up, so a node rolled back a version can still read it.
     var memoryGB: Int?
     var peakMemoryBytes: Int64?
     var assignedJobId: String?
@@ -76,6 +78,7 @@ struct JobRecord: Codable, FetchableRecord, PersistableRecord {
     enum CodingKeys: String, CodingKey {
         case id, repo, platform, labels, status, name, attempts
         case imageRef = "image_ref"
+        case memoryMB = "memory_mb"
         case memoryGB = "memory_gb"
         case peakMemoryBytes = "peak_memory_bytes"
         case assignedJobId = "assigned_job_id"
@@ -103,6 +106,7 @@ struct JobRecord: Codable, FetchableRecord, PersistableRecord {
         completedAt = job.completedAt
         exitReason = job.exitReason
         imageRef = job.imageRef
+        memoryMB = job.memoryMB
         memoryGB = job.memoryGB
         peakMemoryBytes = job.peakMemoryBytes
         assignedJobId = job.assignedJobID
@@ -126,7 +130,7 @@ struct JobRecord: Codable, FetchableRecord, PersistableRecord {
             completedAt: completedAt,
             exitReason: exitReason,
             imageRef: imageRef,
-            memoryGB: memoryGB,
+            memoryMB: memoryMB ?? memoryGB.map { $0 * MemorySize.mbPerGB },
             peakMemoryBytes: peakMemoryBytes,
             assignedJobID: assignedJobId,
             assignedRunID: assignedRunId

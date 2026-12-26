@@ -22,13 +22,16 @@ import Foundation
 /// nothing about oversizing, because it has nothing to say.
 public enum MemoryAdvice: Codable, Sendable, Hashable {
     /// Killed for memory in recent runs at this size.
-    case killedBefore(requestGB: Int, kills: Int, runs: Int)
+    ///
+    /// `requestGB` is `requestMB` rounded up, for clients that predate it.
+    case killedBefore(requestGB: Int, kills: Int, runs: Int, requestMB: Int?)
 
     /// One line, phrased as something to do rather than something to know.
     public var summary: String {
         switch self {
-        case .killedBefore(let request, let kills, let runs):
-            "killed for memory in \(kills) of the last \(runs) runs at \(request)GB — "
+        case .killedBefore(let requestGB, let kills, let runs, let requestMB):
+            "killed for memory in \(kills) of the last \(runs) runs at "
+                + "\(MemorySize.describe(requestMB ?? requestGB * MemorySize.mbPerGB)) — "
                 + "raise its `mem:` label"
         }
     }
@@ -48,14 +51,16 @@ public enum MemorySizing {
     /// Advice for a job, or nil when its history says nothing useful.
     ///
     /// - Parameters:
-    ///   - requestGB: What the job reserves.
+    ///   - requestMB: What the job reserves, in MB.
     ///   - outcomes: Why recent runs of this job ended, most recent first.
     /// - Returns: Advice worth showing, or nil.
-    public static func advise(requestGB: Int, outcomes: [FailureKind]) -> MemoryAdvice? {
-        guard requestGB > 0, outcomes.count >= minimumRuns else { return nil }
+    public static func advise(requestMB: Int, outcomes: [FailureKind]) -> MemoryAdvice? {
+        guard requestMB > 0, outcomes.count >= minimumRuns else { return nil }
         let kills = outcomes.filter { $0 == .memoryKill }.count
         guard kills > 0 else { return nil }
-        return .killedBefore(requestGB: requestGB, kills: kills, runs: outcomes.count)
+        return .killedBefore(
+            requestGB: MemorySize.roundedUpGB(requestMB), kills: kills, runs: outcomes.count,
+            requestMB: requestMB)
     }
 }
 
@@ -87,7 +92,9 @@ public enum FailureKind: Sendable, Hashable {
         if reason.contains("oom-killed") || reason.contains("killed for memory") {
             return .memoryKill
         }
-        if reason.contains("more than the") || reason.contains("per-job ceiling") {
+        if reason.contains("more than the") || reason.contains("per-job ceiling")
+            || reason.contains("minimum for a")
+        {
             return .refused
         }
         return .build

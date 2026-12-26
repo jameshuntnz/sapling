@@ -34,25 +34,36 @@ extension NodeAgent {
     /// What jobs may collectively hold on this node, in GB.
     var memoryBudgetGB: Int { config.node.memoryBudgetGB(totalGB: totalMemoryGB) }
 
-    /// Memory a job of these labels gets on this node, in GB.
-    func memoryGB(for job: Job) -> Int? {
-        job.memoryGB
-            ?? JobSizing.memoryGB(labels: job.labels, platform: job.platform, config: config)
+    /// Memory a job of these labels gets on this node, in MB.
+    func memoryMB(for job: Job) -> Int? {
+        job.memoryMB
+            ?? JobSizing.memoryMB(labels: job.labels, platform: job.platform, config: config)
     }
 
-    /// What a job of unknown size is charged against the budget, in GB.
+    /// What a job of unknown size is charged against the budget, in MB.
     ///
     /// Per platform, because the two are nowhere near each other: charging a
     /// macOS VM the container default would book 1GB against a guest that takes
     /// eight, and the budget would admit work the machine cannot hold. Where it
     /// has to guess, it guesses high.
-    func defaultMemoryGB(for platform: JobPlatform) -> Int {
+    func defaultMemoryMB(for platform: JobPlatform) -> Int {
         switch platform {
         case .macos:
-            max(1, config.macos.memoryGB ?? MacOSConfig.baseImageDefaultMemoryGB)
+            max(1, config.macos.memoryGB ?? MacOSConfig.baseImageDefaultMemoryGB) * MemorySize.mbPerGB
         case .linux:
-            max(1, config.linux.memoryGB ?? LinuxConfig.containerDefaultMemoryGB)
+            max(1, config.linux.memoryGB ?? LinuxConfig.containerDefaultMemoryGB) * MemorySize.mbPerGB
         }
+    }
+
+    /// Says, in the job's own log, that its `mem:` label was ignored.
+    func noteUnreadableSize(of job: Job) async {
+        guard let label = RunnerImageSelector.unreadableMemoryLabel(in: job.labels) else { return }
+        let size = MemorySize.describe(memoryMB(for: job) ?? defaultMemoryMB(for: job.platform))
+        let detail =
+            "ignoring label \"\(label)\": not a size Sapling can read (use mem:6 or mem:512m); "
+            + "running at the platform default, \(size)"
+        Log.warn("job \(job.id): \(detail)")
+        await recordEvent(job.id, RunEventName.log, detail)
     }
 
     func dispatchQueuedJobs() async throws {
@@ -60,10 +71,10 @@ extension NodeAgent {
         // Charged for jobs that predate sizing: the larger of the two defaults,
         // since which platform an unsized survivor belonged to is exactly what
         // is not known, and under-charging over-commits the machine.
-        var committedGB = try await store.committedMemoryGB(
-            fallbackGB: max(defaultMemoryGB(for: .macos), defaultMemoryGB(for: .linux)),
+        var committedMB = try await store.committedMemoryMB(
+            fallbackMB: max(defaultMemoryMB(for: .macos), defaultMemoryMB(for: .linux)),
             overheadGB: config.node.overheadByPlatform)
-        let budgetGB = memoryBudgetGB
+        let budgetMB = memoryBudgetGB * MemorySize.mbPerGB
         let queued = QueueExplainer.schedulingOrder(try await store.jobs(status: .queued, limit: 50))
         // A repository dropped from the watch list — removed from config, or
         // made public — keeps its stored jobs, which must not run on its say.
@@ -77,19 +88,19 @@ extension NodeAgent {
             guard inUse.values.reduce(0, +) < nodeCapacity else { break }
             guard !blockedByOtherPlatform(job.platform, inUse: inUse) else { continue }
 
-            let wanted = memoryGB(for: job) ?? defaultMemoryGB(for: job.platform)
+            let wanted = memoryMB(for: job) ?? defaultMemoryMB(for: job.platform)
             // The guest is what the job asked for; the charge is what the host
             // will actually pay for it.
-            let charge = config.node.chargeGB(memoryGB: wanted, platform: job.platform)
+            let charge = config.node.chargeMB(memoryMB: wanted, platform: job.platform)
 
             // Stepped over, never waited for. Head-of-line reservation assumes
             // the job at the front will eventually fit; one larger than the
             // whole budget never will, so blocking behind it stalls the node
             // permanently. Discovery refuses these, but config can shrink under
             // a job that is already queued.
-            guard charge <= budgetGB else { continue }
+            guard charge <= budgetMB else { continue }
 
-            guard JobSizing.fits(memoryGB: charge, committedGB: committedGB, budgetGB: budgetGB)
+            guard JobSizing.fits(memoryMB: charge, committedMB: committedMB, budgetMB: budgetMB)
             else {
                 // Head-of-line reservation. Skipping to a job that does fit
                 // would let a stream of small jobs starve a large one
@@ -99,8 +110,8 @@ extension NodeAgent {
             }
 
             inUse[job.platform] = used + 1
-            committedGB += charge
-            await dispatch(job, memoryGB: wanted)
+            committedMB += charge
+            await dispatch(job, memoryMB: wanted)
         }
     }
 

@@ -54,25 +54,33 @@ public struct StatusResponse: Codable, Sendable {
     /// a node can be half-idle by slot and completely full by memory, which is
     /// the state a reader most needs told.
     public var memoryBudgetGB: Int
-    /// Memory reserved by jobs currently holding a slot, in GB.
+    /// Memory reserved by jobs currently holding a slot, in GB, rounded up.
     public var committedMemoryGB: Int
+    /// The same in MB. `nil` from daemons that predate it.
+    public var committedMemoryMB: Int?
 
     /// What each platform's environment costs beyond its guest, in GB, keyed
     /// by platform. `nil` from daemons that predate it.
     public var overheadGB: [String: Int]?
 
-    /// Memory not yet promised to a job, in GB.
-    public var freeMemoryGB: Int { max(0, memoryBudgetGB - committedMemoryGB) }
+    /// Memory reserved in MB, whichever field the daemon sent it in.
+    public var reservedMB: Int { committedMemoryMB ?? committedMemoryGB * MemorySize.mbPerGB }
+
+    /// Memory jobs may collectively hold, in MB.
+    public var budgetMB: Int { memoryBudgetGB * MemorySize.mbPerGB }
+
+    /// Memory not yet promised to a job, in MB.
+    public var freeMB: Int { max(0, budgetMB - reservedMB) }
 
     /// What admission will charge a job against the budget: its guest plus
     /// its platform's overhead, as the scheduler counts it.
     ///
     /// Older daemons don't report overhead, so the defaults stand in for it.
-    public func chargeGB(for job: Job) -> Int {
+    public func chargeMB(for job: Job) -> Int {
         let overhead =
             overheadGB?[job.platform.rawValue]
             ?? NodeConfig(name: node.name).overheadGB(for: job.platform)
-        return (job.memoryGB ?? 0) + overhead
+        return (job.memoryMB ?? 0) + overhead * MemorySize.mbPerGB
     }
     /// Jobs discovered but not yet started.
     public var queuedJobs: Int
@@ -120,7 +128,7 @@ public struct StatusResponse: Codable, Sendable {
         slots: [SlotUsage],
         nodeCapacity: Int = 0,
         memoryBudgetGB: Int = 0,
-        committedMemoryGB: Int = 0,
+        committedMemoryMB: Int = 0,
         overheadGB: [String: Int]? = nil,
         queuedJobs: Int,
         runningJobs: Int,
@@ -142,7 +150,8 @@ public struct StatusResponse: Codable, Sendable {
         self.slots = slots
         self.nodeCapacity = nodeCapacity
         self.memoryBudgetGB = memoryBudgetGB
-        self.committedMemoryGB = committedMemoryGB
+        self.committedMemoryGB = MemorySize.roundedUpGB(committedMemoryMB)
+        self.committedMemoryMB = committedMemoryMB
         self.overheadGB = overheadGB
         self.queuedJobs = queuedJobs
         self.runningJobs = runningJobs

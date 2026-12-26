@@ -65,8 +65,8 @@ public struct TartProvider: JobProvider, Sendable {
 
         var setArgs = ["set", vmName]
         if let cpu = config.cpuCount { setArgs += ["--cpu", String(cpu)] }
-        if let memory = request.memoryGB ?? config.memoryGB {
-            setArgs += ["--memory", String(memory * 1024)]
+        if let memory = request.memoryMB ?? config.memoryGB.map({ $0 * MemorySize.mbPerGB }) {
+            setArgs += ["--memory", String(memory)]
         }
         if setArgs.count > 2 {
             let setCommand = try await Self.tart(setArgs)

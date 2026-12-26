@@ -16,22 +16,23 @@ struct MemorySizingTests {
     /// One kill can be a bad day on a loaded node.
     @Test("says nothing until there is enough history to mean it")
     func needsHistory() {
-        #expect(MemorySizing.advise(requestGB: 4, outcomes: [.memoryKill]) == nil)
-        #expect(MemorySizing.advise(requestGB: 4, outcomes: [.memoryKill, .memoryKill]) == nil)
+        #expect(MemorySizing.advise(requestMB: 4 * 1024, outcomes: [.memoryKill]) == nil)
+        #expect(MemorySizing.advise(requestMB: 4 * 1024, outcomes: [.memoryKill, .memoryKill]) == nil)
         #expect(
-            MemorySizing.advise(requestGB: 4, outcomes: [.memoryKill, .memoryKill, .build]) != nil)
+            MemorySizing.advise(requestMB: 4 * 1024, outcomes: [.memoryKill, .memoryKill, .build]) != nil)
     }
 
     /// The failure this whole area exists to make legible, turned into a fix.
     @Test("a job killed for memory is told to raise its label")
     func killedBefore() {
         let advice = MemorySizing.advise(
-            requestGB: 4, outcomes: [.memoryKill, .build, .memoryKill, .build])
-        guard case .killedBefore(let request, let kills, let runs) = advice else {
+            requestMB: 4 * 1024, outcomes: [.memoryKill, .build, .memoryKill, .build])
+        guard case .killedBefore(let request, let kills, let runs, let requestMB) = advice else {
             Issue.record("two kills in four runs deserves advice: \(String(describing: advice))")
             return
         }
         #expect(request == 4)
+        #expect(requestMB == 4096)
         #expect(kills == 2)
         #expect(runs == 4)
         #expect(advice?.summary.contains("mem:") == true)
@@ -42,14 +43,14 @@ struct MemorySizingTests {
     /// limit it appears to run — appearing close is the resting state.
     @Test("a job that has never been killed is left alone")
     func healthyJobIsSilent() {
-        #expect(MemorySizing.advise(requestGB: 6, outcomes: [.build, .build, .build]) == nil)
-        #expect(MemorySizing.advise(requestGB: 6, outcomes: []) == nil)
+        #expect(MemorySizing.advise(requestMB: 6 * 1024, outcomes: [.build, .build, .build]) == nil)
+        #expect(MemorySizing.advise(requestMB: 6 * 1024, outcomes: []) == nil)
     }
 
     @Test("an unsized job gets no opinion")
     func unsized() {
         #expect(
-            MemorySizing.advise(requestGB: 0, outcomes: [.memoryKill, .memoryKill, .memoryKill])
+            MemorySizing.advise(requestMB: 0 * 1024, outcomes: [.memoryKill, .memoryKill, .memoryKill])
                 == nil)
     }
 

@@ -13,7 +13,7 @@ import SaplingCore
 /// checkouts and image layers, CPU oversubscription, and the container system's
 /// own limits — so a node is bounded even when every job is small.
 enum JobSizing {
-    /// Memory a job should get, in GB.
+    /// Memory a job should get, in MB.
     ///
     /// The `mem:` label wins, clamped to the platform ceiling. Absent or
     /// unparseable, the platform default applies; absent that, the tool's own
@@ -23,19 +23,19 @@ enum JobSizing {
     ///   - labels: The job's `runs-on` labels.
     ///   - platform: Which provider will run it.
     ///   - config: The node's configuration.
-    /// - Returns: Memory in GB, or nil when nothing has an opinion.
-    static func memoryGB(
+    /// - Returns: Memory in MB, or nil when nothing has an opinion.
+    static func memoryMB(
         labels: [String], platform: JobPlatform, config: SaplingConfig
     ) -> Int? {
-        let requested = RunnerImageSelector.parse(labels).memoryGB
-        let (fallback, ceiling) =
+        let requested = RunnerImageSelector.parse(labels).memoryMB
+        let (fallbackGB, ceilingGB) =
             switch platform {
             case .macos: (config.macos.memoryGB, config.macos.maxMemoryGB)
             case .linux: (config.linux.memoryGB, config.linux.maxMemoryGB)
             }
-        guard let requested else { return fallback }
-        guard let ceiling else { return requested }
-        return min(requested, ceiling)
+        guard let requested else { return fallbackGB.map { $0 * MemorySize.mbPerGB } }
+        guard let ceilingGB else { return requested }
+        return min(requested, ceilingGB * MemorySize.mbPerGB)
     }
 
     /// Why a job can never run here, or nil when it could.
@@ -46,24 +46,33 @@ enum JobSizing {
     /// than a workflow that fails saying why.
     ///
     /// - Parameters:
-    ///   - memoryGB: What the job asked for, once sized.
+    ///   - memoryMB: What the job asked for, once sized.
+    ///   - platform: Where it would run, which decides the smallest size allowed.
     ///   - budgetGB: What jobs may collectively hold on this machine.
     ///   - overheadGB: What its environment costs beyond the guest, which the
     ///     budget has to hold as well.
     ///   - ceilingGB: The platform's own ceiling on a request, if it has one.
     /// - Returns: A message naming the request and the limit, or nil.
     static func unschedulableReason(
-        memoryGB: Int?, budgetGB: Int, overheadGB: Int, ceilingGB: Int?
+        memoryMB: Int?, platform: JobPlatform, budgetGB: Int, overheadGB: Int, ceilingGB: Int?
     ) -> String? {
-        guard let memoryGB else { return nil }
-        if let ceilingGB, memoryGB > ceilingGB {
+        guard let memoryMB else { return nil }
+        let size = MemorySize.describe(memoryMB)
+        let floor = MemorySize.minimumMB(for: platform)
+        if memoryMB < floor {
             return
-                "the job asks for \(memoryGB)GB, above this node's per-job ceiling of "
+                "the job asks for \(size), below the \(MemorySize.describe(floor)) minimum for a "
+                + "\(platform.rawValue) job — raise its mem: label"
+        }
+        if let ceilingGB, memoryMB > ceilingGB * MemorySize.mbPerGB {
+            return
+                "the job asks for \(size), above this node's per-job ceiling of "
                 + "\(ceilingGB)GB — raise max_memory_gb or lower the mem: label"
         }
-        if memoryGB + overheadGB > budgetGB {
+        let charge = memoryMB + overheadGB * MemorySize.mbPerGB
+        if charge > budgetGB * MemorySize.mbPerGB {
             return
-                "the job asks for \(memoryGB)GB (\(memoryGB + overheadGB)GB with its environment's "
+                "the job asks for \(size) (\(MemorySize.describe(charge)) with its environment's "
                 + "own overhead), more than the \(budgetGB)GB this node has for jobs at all — "
                 + "no amount of waiting will free it"
         }
@@ -73,11 +82,11 @@ enum JobSizing {
     /// Whether a job of this size fits alongside what is already running.
     ///
     /// - Parameters:
-    ///   - memoryGB: What this job needs.
-    ///   - committedGB: What running jobs already hold.
-    ///   - budgetGB: What jobs may collectively hold.
+    ///   - memoryMB: What this job needs.
+    ///   - committedMB: What running jobs already hold.
+    ///   - budgetMB: What jobs may collectively hold.
     /// - Returns: Whether it can start now.
-    static func fits(memoryGB: Int, committedGB: Int, budgetGB: Int) -> Bool {
-        committedGB + memoryGB <= budgetGB
+    static func fits(memoryMB: Int, committedMB: Int, budgetMB: Int) -> Bool {
+        committedMB + memoryMB <= budgetMB
     }
 }

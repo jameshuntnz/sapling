@@ -106,6 +106,34 @@ There is no `config set`. The file is hand-written TOML whose comments explain
 why a node is tuned the way it is, and writing it back from a decoded struct
 would throw all of that away.
 
+## Memory per job
+
+A job gets its platform's `memory_gb` (`[linux]` or `[macos]`) unless it asks
+for a size with a `mem:` label:
+
+```yaml
+runs-on: [self-hosted, linux, arm64, image:gh, mem:512m]
+```
+
+| Label | Size |
+|---|---|
+| `mem:6`, `mem:6g`, `mem:6gb` | 6GB |
+| `mem:512m`, `mem:512mb` | 512MB |
+
+- A size above `max_memory_gb` is lowered to it.
+- A size below the minimum, 256MB for Linux and 1GB for macOS, is refused: the
+  job is recorded as failed with the reason.
+- A label Sapling can't read, such as `mem:lots`, is ignored. The job runs at
+  the platform default and its log says so.
+
+`mem:512m` is a good size for a job that only makes API calls. `mem:256m` works
+for the same job, but Linux has to drop and re-read some of the runner's files
+to fit, so there is little to spare. A guest that is short of memory in this
+way slows down rather than being killed, so nothing reports it.
+
+Each container is also charged `container_overhead_gb` against the node's
+budget, so a 512MB job reserves 1.5GB by default.
+
 ## Build cache
 
 Every job starts in a fresh VM, so every build starts cold. With

@@ -87,16 +87,15 @@ extension SaplingStore {
     /// Kept separate from `updateJobStatus` because it is answered once, at
     /// dispatch, and never revised — a job that ran in an image did so in that
     /// image, whatever the config says later.
-    /// Records the memory a job was admitted against, in GB.
-    ///
-    /// Records the memory a job was admitted against, in GB.
+    /// Records the memory a job was admitted against, in MB.
     ///
     /// Written when the slot is claimed, so a restart can total what running
     /// jobs hold rather than guess it.
-    public func setJobMemoryGB(id: String, memoryGB: Int) async throws {
+    public func setJobMemoryMB(id: String, memoryMB: Int) async throws {
         try await writer.write { db in
             guard var record = try JobRecord.fetchOne(db, key: id) else { return }
-            record.memoryGB = memoryGB
+            record.memoryMB = memoryMB
+            record.memoryGB = MemorySize.roundedUpGB(memoryMB)
             try record.update(db)
         }
     }
@@ -153,7 +152,7 @@ extension SaplingStore {
         }
     }
 
-    /// Memory reserved by every job currently holding a slot, in GB.
+    /// Memory reserved by every job currently holding a slot, in MB.
     ///
     /// The scheduler's real budget line.
     ///
@@ -163,14 +162,14 @@ extension SaplingStore {
     /// over-commits itself after a crash.
     ///
     /// - Parameters:
-    ///   - fallbackGB: Charged for jobs recorded before sizes existed.
+    ///   - fallbackMB: Charged for jobs recorded before sizes existed.
     ///   - overheadGB: Charged on top of every job of each platform, for what
     ///     its environment costs the host beyond the guest. A platform missing
     ///     from it is charged the largest given. See `NodeConfig.overheadGB(for:)`.
-    /// - Returns: Total GB reserved across both platforms.
+    /// - Returns: Total MB reserved across both platforms.
     /// - Throws: If the database cannot be read.
-    public func committedMemoryGB(
-        fallbackGB: Int, overheadGB: [JobPlatform: Int]
+    public func committedMemoryMB(
+        fallbackMB: Int, overheadGB: [JobPlatform: Int]
     ) async throws -> Int {
         let largestOverheadGB = overheadGB.values.max() ?? 0
         let active = JobStatus.allCases.filter(\.occupiesSlot).map(\.rawValue)
@@ -178,13 +177,16 @@ extension SaplingStore {
             let placeholders = active.map { _ in "?" }.joined(separator: ",")
             let rows = try Row.fetchAll(
                 db,
-                sql: "SELECT platform, memory_gb FROM jobs WHERE status IN (\(placeholders))",
+                sql: """
+                    SELECT platform, COALESCE(memory_mb, memory_gb * \(MemorySize.mbPerGB)) AS mb
+                    FROM jobs WHERE status IN (\(placeholders))
+                    """,
                 arguments: StatementArguments(active)
             )
             return rows.reduce(0) { total, row in
                 let platform = (row["platform"] as String?).flatMap(JobPlatform.init(rawValue:))
                 let overhead = platform.flatMap { overheadGB[$0] } ?? largestOverheadGB
-                return total + ((row["memory_gb"] as Int?) ?? fallbackGB) + overhead
+                return total + ((row["mb"] as Int?) ?? fallbackMB) + overhead * MemorySize.mbPerGB
             }
         }
     }

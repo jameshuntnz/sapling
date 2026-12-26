@@ -43,12 +43,12 @@ struct JobResourcesView: View {
     /// deciding which to change.
     @ViewBuilder
     private var request: some View {
-        if let requestGB = resources.requestGB {
+        if let reservedMB = resources.reservedMB {
             HStack(spacing: 6) {
                 Text("Reserved")
                     .font(.system(.caption, design: .rounded).weight(.medium))
                     .frame(width: 52, alignment: .leading)
-                Text("\(requestGB)GB")
+                Text(MemorySize.describe(reservedMB))
                     .font(.caption2.monospacedDigit())
                 Text(resources.requestFromLabel ? "mem: label" : "platform default")
                     .font(.caption2)

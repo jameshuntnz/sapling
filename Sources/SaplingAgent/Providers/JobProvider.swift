@@ -23,13 +23,13 @@ struct JobRunRequest: Sendable {
     let cache: CacheConfig?
     let bootTimeout: Duration
     let jobTimeout: Duration
-    /// Memory this job was admitted against, in GB.
+    /// Memory this job was admitted against, in MB.
     ///
     /// Passed rather than read from config by the provider: the scheduler
     /// rationed the node's memory against this exact number, so the environment
     /// has to be built with it. A provider consulting config instead could hand
     /// the job a different size than the one the budget reserved.
-    let memoryGB: Int?
+    let memoryMB: Int?
     /// Host directory to mount as the job's build cache, or nil for none.
     ///
     /// Prepared by the agent rather than the provider, because what happens to
@@ -48,7 +48,7 @@ struct JobRunRequest: Sendable {
         cache: CacheConfig? = nil,
         bootTimeout: Duration = .seconds(300),
         jobTimeout: Duration = .seconds(7200),
-        memoryGB: Int? = nil,
+        memoryMB: Int? = nil,
         buildCacheDirectory: URL? = nil
     ) {
         self.jobID = jobID
@@ -61,7 +61,7 @@ struct JobRunRequest: Sendable {
         self.cache = cache
         self.bootTimeout = bootTimeout
         self.jobTimeout = jobTimeout
-        self.memoryGB = memoryGB
+        self.memoryMB = memoryMB
         self.buildCacheDirectory = buildCacheDirectory
     }
 }

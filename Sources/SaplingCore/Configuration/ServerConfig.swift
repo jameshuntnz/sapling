@@ -103,7 +103,7 @@ public struct NodeConfig: Codable, Sendable {
     /// held a 6GB job beside another 6GB job at 16GB of a 14GB budget, so the
     /// node ran one Linux build at a time with three slots idle.
     ///
-    /// One, not zero: the measured overhead rounds up, and admission counts in
+    /// One, not zero: the measured overhead rounds up, and this setting is in
     /// whole gigabytes.
     public var containerOverheadGB: Int
 
@@ -144,14 +144,14 @@ public struct NodeConfig: Codable, Sendable {
         Dictionary(uniqueKeysWithValues: JobPlatform.allCases.map { ($0, overheadGB(for: $0)) })
     }
 
-    /// What a job of this size is charged against the budget, in GB.
+    /// What a job of this size is charged against the budget, in MB.
     ///
     /// - Parameters:
-    ///   - memoryGB: The guest size the job runs with.
+    ///   - memoryMB: The guest size the job runs with, in MB.
     ///   - platform: Where the job runs, which decides the overhead.
     /// - Returns: That size plus the environment's own overhead.
-    public func chargeGB(memoryGB: Int, platform: JobPlatform) -> Int {
-        memoryGB + overheadGB(for: platform)
+    public func chargeMB(memoryMB: Int, platform: JobPlatform) -> Int {
+        memoryMB + overheadGB(for: platform) * MemorySize.mbPerGB
     }
 
     /// Jobs this node will run at once, after clamping.

@@ -153,7 +153,7 @@ struct ConfigReloadAgentTests {
         try await withAgent(sized) { agent, url in
             func job(_ id: String, _ labels: [String], _ status: JobStatus) -> Job {
                 var job = Job(id: id, repo: "acme/widgets", platform: .linux, labels: labels, status: status)
-                job.memoryGB = 6
+                job.memoryMB = 6 * 1024
                 return job
             }
             try await agent.store.saveJob(job("default", ["linux"], .queued))
@@ -165,10 +165,10 @@ struct ConfigReloadAgentTests {
             _ = await agent.reloadConfig()
 
             let sizes = Dictionary(
-                uniqueKeysWithValues: try await agent.store.jobs().map { ($0.id, $0.memoryGB) })
-            #expect(sizes["default"] == 3)
-            #expect(sizes["labelled"] == 6)
-            #expect(sizes["running"] == 6)
+                uniqueKeysWithValues: try await agent.store.jobs().map { ($0.id, $0.memoryMB) })
+            #expect(sizes["default"] == 3 * 1024)
+            #expect(sizes["labelled"] == 6 * 1024)
+            #expect(sizes["running"] == 6 * 1024)
         }
     }
 }

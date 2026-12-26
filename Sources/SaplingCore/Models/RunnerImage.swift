@@ -18,10 +18,10 @@ public enum RunnerImageSelector {
     /// Label prefix that marks an image selector rather than a capability.
     public static let labelPrefix = "image:"
 
-    /// Label prefix that asks for a memory size, in GB.
+    /// Label prefix that asks for a memory size.
     ///
-    /// `mem:6` on a job means "this one needs six gigabytes", overriding the
-    /// platform default. It is a selector rather than a capability for the same
+    /// `mem:6` on a job means "this one needs six gigabytes" and `mem:512m`
+    /// half of one, overriding the platform default. It is a selector rather than a capability for the same
     /// reason `image:` is: the node cannot advertise every size a workflow might
     /// ask for, so leaving it among the capabilities would make every job that
     /// requests memory ineligible everywhere.
@@ -44,13 +44,13 @@ public enum RunnerImageSelector {
     /// silently makes the job unroutable rather than loudly wrong.
     ///
     /// - Parameter labels: The `runs-on` labels from the workflow.
-    /// - Returns: Capabilities to match on, the image, and memory in GB.
+    /// - Returns: Capabilities to match on, the image, and memory in MB.
     public static func parse(
         _ labels: [String]
-    ) -> (capabilities: [String], image: String?, memoryGB: Int?) {
+    ) -> (capabilities: [String], image: String?, memoryMB: Int?) {
         var capabilities: [String] = []
         var image: String?
-        var memoryGB: Int?
+        var memoryMB: Int?
         for label in labels {
             if label.hasPrefix(labelPrefix) {
                 // Last one wins. Two selectors is a workflow bug, but silently
@@ -58,12 +58,12 @@ public enum RunnerImageSelector {
                 // the one nearest the end of the list.
                 image = String(label.dropFirst(labelPrefix.count))
             } else if label.hasPrefix(memoryLabelPrefix) {
-                memoryGB = parseMemoryGB(String(label.dropFirst(memoryLabelPrefix.count)))
+                memoryMB = parseMemoryMB(String(label.dropFirst(memoryLabelPrefix.count)))
             } else {
                 capabilities.append(label)
             }
         }
-        return (capabilities, image, memoryGB)
+        return (capabilities, image, memoryMB)
     }
 
     /// The selector labels in a job's list, verbatim.
@@ -85,21 +85,38 @@ public enum RunnerImageSelector {
         labels.filter { $0.hasPrefix(labelPrefix) || $0.hasPrefix(memoryLabelPrefix) }
     }
 
-    /// Reads `6` or `6g` as six gigabytes.
+    /// The `mem:` label `parse` could not read, if there is one.
+    ///
+    /// Such a job runs at the platform default, so something has to say that
+    /// its label was ignored.
+    ///
+    /// - Parameter labels: The `runs-on` labels from the workflow.
+    /// - Returns: The offending label, verbatim, or nil.
+    public static func unreadableMemoryLabel(in labels: [String]) -> String? {
+        guard let label = labels.last(where: { $0.hasPrefix(memoryLabelPrefix) }),
+            parseMemoryMB(String(label.dropFirst(memoryLabelPrefix.count))) == nil
+        else { return nil }
+        return label
+    }
+
+    /// Reads `6`, `6g` or `6gb` as gigabytes and `512m` or `512mb` as megabytes.
     ///
     /// Returns `nil` for anything it does not understand, which leaves the job
     /// on the platform default. Guessing at a malformed size would hand a build
     /// silently less memory than the workflow asked for — the failure this
     /// whole selector exists to prevent.
-    public static func parseMemoryGB(_ text: String) -> Int? {
+    public static func parseMemoryMB(_ text: String) -> Int? {
+        let units = [("gb", MemorySize.mbPerGB), ("mb", 1), ("g", MemorySize.mbPerGB), ("m", 1)]
         var digits = text.lowercased()
-        if digits.hasSuffix("gb") {
-            digits = String(digits.dropLast(2))
-        } else if digits.hasSuffix("g") {
-            digits = String(digits.dropLast())
+        var scale = MemorySize.mbPerGB
+        if let (suffix, unit) = units.first(where: { digits.hasSuffix($0.0) }) {
+            digits = String(digits.dropLast(suffix.count))
+            scale = unit
         }
-        guard let value = Int(digits), value > 0, value <= 1024 else { return nil }
-        return value
+        // Bounded before multiplying, so an absurd label cannot overflow.
+        let largest = 1024 * MemorySize.mbPerGB / scale
+        guard let value = Int(digits), value > 0, value <= largest else { return nil }
+        return value * scale
     }
 
     /// Whether a selector is safe to use as a directory name.
