@@ -1,6 +1,7 @@
 #!/bin/bash
 # Make a smaller copy of the macOS base image, without the simulators and SDKs
-# iOS and Swift builds don't use. The original is never changed.
+# iOS and Swift builds don't use. The original is never changed. The node takes
+# no new jobs while this runs, and resumes when it ends.
 #
 # Usage, on the node:  slim-base-image.sh [source] [copy]
 #   Defaults: sapling-macos-base, macos-base-slim
@@ -12,9 +13,12 @@ if [ "${1:-}" != "--in-session" ]; then
     # Virtualization.framework needs the console user's session, which SSH lacks.
     exec sudo launchctl asuser "$(id -u)" sudo -u "$(id -un)" -H \
         env KEEP_RUNTIMES="${KEEP_RUNTIMES:-iOS}" REMOVE_PATHS="${REMOVE_PATHS:-}" \
-        PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" /bin/bash "$0" --in-session "$@"
+        /bin/bash "$0" --in-session "$@"
 fi
 shift
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+KEEP_RUNTIMES="${KEEP_RUNTIMES:-iOS}"
+REMOVE_PATHS="${REMOVE_PATHS:-}"
 
 SOURCE="${1:-sapling-macos-base}"
 COPY="${2:-macos-base-slim}"
@@ -37,18 +41,27 @@ case "$COPY" in sapling-job-*) fail "the daemon deletes VMs named sapling-job-*"
 free=$(df -g "$VMS" | awk 'NR==2 {print $4}')
 [ "$free" -ge "$MIN_FREE_GB" ] || fail "only ${free}GB free, need ${MIN_FREE_GB}GB"
 
+RUN_PID=""
+finish() {
+    if [ -n "$RUN_PID" ]; then kill "$RUN_PID" 2>/dev/null || true; fi
+    sapling uncordon || echo "could not resume the node: run 'sapling uncordon'" >&2
+}
+trap finish EXIT
+sapling drain
+
 echo "cloning $SOURCE to $COPY"
 TART_NO_AUTO_PRUNE=1 tart clone "$SOURCE" "$COPY"
+memory=$(tart get "$COPY" --format json | plutil -extract Memory raw -)
+tart set "$COPY" --memory 4096
 tart run --no-graphics "$COPY" &
 RUN_PID=$!
-trap 'kill "$RUN_PID" 2>/dev/null || true' EXIT
 
 guest() {
     ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR \
         -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "admin@$IP" "$@"
 }
 for _ in $(seq 1 60); do
-    kill -0 "$RUN_PID" 2>/dev/null || fail "the VM stopped; are both macOS slots busy? (sapling drain)"
+    kill -0 "$RUN_PID" 2>/dev/null || fail "the VM stopped; is another macOS VM running?"
     IP=$(tart ip "$COPY" 2>/dev/null || true)
     if [ -n "$IP" ] && guest true 2>/dev/null; then break; fi
     IP=""
@@ -83,7 +96,8 @@ GUEST
 
 guest 'sudo -n shutdown -h now' || true
 wait "$RUN_PID" || true
-trap - EXIT
+RUN_PID=""
+tart set "$COPY" --memory "$memory"
 echo "$SOURCE: $(used_gb "$SOURCE")GB on disk, $COPY: $(used_gb "$COPY")GB on disk"
 echo "To try it, set base_image = \"$COPY\" under [macos] in ~/.sapling/config.toml and restart the daemon."
 echo "Until $SOURCE is deleted the two share blocks, so no space is freed yet."

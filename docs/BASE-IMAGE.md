@@ -147,12 +147,11 @@ The Cirrus Xcode image carries simulators for every platform, plus the Flutter
 and Android SDKs. If your jobs only build Swift and iOS, drop them:
 
 ```bash
-sapling drain                      # the script needs a free macOS VM slot
 ./scripts/slim-base-image.sh       # writes a copy called macos-base-slim
-sapling uncordon
 ```
 
-The original is untouched. `KEEP_RUNTIMES="iOS watchOS"` keeps more simulators,
+It waits for running jobs, and the node takes no new ones until it ends. The
+original is untouched. `KEEP_RUNTIMES="iOS watchOS"` keeps more simulators,
 and `REMOVE_PATHS` replaces the list of guest paths it deletes. Point
 `base_image` at the copy, run each repository's jobs once, then delete the
 original with `tart delete` to get the space back.
