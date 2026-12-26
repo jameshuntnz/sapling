@@ -257,6 +257,27 @@ Two things worth knowing before enabling this:
 - **A changed Dockerfile blocks the next job** that asks for it, for as long as
   the build takes. Subsequent jobs hit the cache.
 
+### When two commits define different images
+
+GitHub gives a runner any queued job its labels match, so a runner started for
+one commit can be handed a job from another. If that job's commit defines a
+different image, Sapling fails it before its first step, with an error saying
+so. Re-run it once no other job with the same labels is queued.
+
+To stop GitHub mixing them up at all, give every job that uses the image a
+label naming its commit:
+
+```yaml
+runs-on:
+  - self-hosted
+  - linux
+  - arm64
+  - image:android
+  - commit:${{ github.event.pull_request.head.sha || github.sha }}
+```
+
+A job without the label can still be given any of these runners.
+
 ### Rosetta, for toolchains with no arm64 build
 
 Some build tools have no arm64 Linux binary at all. Android's `aapt2` is the

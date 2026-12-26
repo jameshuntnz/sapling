@@ -8,6 +8,9 @@ import Foundation
 /// refused fork job stays queued with labels its author chose, so without this
 /// the next runner minted for a legitimate job could run it. The runner calls
 /// the hook before any step, so a failing hook means none of the job runs.
+///
+/// For the same reason it refuses a job whose commit defines a different
+/// `image:` than the one this runner is in — see `ImageCheck`.
 enum JobGate {
     /// Shell that writes the hook and points the runner at it.
     ///
@@ -15,9 +18,14 @@ enum JobGate {
     /// payload with the Node.js the runner ships in `externals`, the one JSON
     /// parser every runner install is guaranteed to have.
     ///
-    /// - Parameter repo: The watched repository, `owner/repo`.
+    /// - Parameters:
+    ///   - repo: The watched repository, `owner/repo`.
+    ///   - imageCheck: The repository-defined image the runner is in, if any.
+    ///   - directory: Where the guest and host exchange the image question.
     /// - Returns: Shell to splice into the runner's start script.
-    static func installScript(repo: String) -> String {
+    static func installScript(
+        repo: String, imageCheck: ImageCheck? = nil, directory: String = ImageCheck.guestDirectory
+    ) -> String {
         """
         sapling_gate="$(mktemp -d)/job-started.sh"
         cat > "$sapling_gate" <<'SAPLING_GATE'
@@ -37,6 +45,28 @@ enum JobGate {
         export SAPLING_WATCHED_REPO=\(shellQuote(repo))
         export SAPLING_GATE_JS=\(shellQuote(script))
         export ACTIONS_RUNNER_HOOK_JOB_STARTED="$sapling_gate"
+        \(imageCheck.map { askScript($0, directory: directory) } ?? "")
+        """
+    }
+
+    /// Shell that relays the hook's image question to the host.
+    ///
+    /// The hook's own output goes to GitHub, not to the container's, so a
+    /// background loop prints the question where Sapling is listening. It
+    /// survives the `exec` of the runner, as `MemoryKill.watchScript` does.
+    private static func askScript(_ check: ImageCheck, directory: String) -> String {
+        """
+        export SAPLING_IMAGE_COMMIT=\(shellQuote(check.commit))
+        export SAPLING_IMAGE_NAME=\(shellQuote(check.image.name))
+        export SAPLING_IMAGE_CHECK=\(shellQuote(directory))
+        mkdir -p "$SAPLING_IMAGE_CHECK"
+        (
+          until [ -s "$SAPLING_IMAGE_CHECK/request" ]; do sleep 1; done
+          until [ -s "$SAPLING_IMAGE_CHECK/verdict" ]; do
+            echo "\(ImageCheck.marker)$(cat "$SAPLING_IMAGE_CHECK/request")" >&2
+            sleep 2
+          done
+        ) &
         """
     }
 
@@ -77,6 +107,34 @@ enum JobGate {
         }
         if (event === "issue_comment" && payload.issue && payload.issue.pull_request) {
           refuse("a comment on a pull request can come from anyone and act on fork code");
+        }
+
+        const check = process.env.SAPLING_IMAGE_CHECK;
+        if (check) {
+          // pull_request_target is left to the host: which commit GitHub
+          // reports for it is not clear from the payload.
+          const commit = event === "pull_request"
+            ? payload.pull_request.head.sha
+            : event === "pull_request_target" ? "" : process.env.GITHUB_SHA;
+          if (!commit || commit !== process.env.SAPLING_IMAGE_COMMIT) {
+            fs.writeFileSync(check + "/request.tmp", process.env.GITHUB_RUN_ID || "0");
+            fs.renameSync(check + "/request.tmp", check + "/request");
+            const pause = new Int32Array(new SharedArrayBuffer(4));
+            const deadline = Date.now() + 120000;
+            while (!fs.existsSync(check + "/verdict") && Date.now() < deadline) {
+              Atomics.wait(pause, 0, 0, 200);
+            }
+            const verdict = fs.existsSync(check + "/verdict")
+              ? fs.readFileSync(check + "/verdict", "utf8").replace(/\\s+/g, " ")
+              : "the node did not confirm that this runner's image matches the job's commit";
+            if (verdict !== "\(ImageCheck.admitted)") {
+              console.log("::error title=Wrong image for this job::" + verdict
+                + ". No step was run. GitHub gave it to a runner started for another job with the same"
+                + " labels: re-run it once no other image:" + process.env.SAPLING_IMAGE_NAME
+                + " job is queued, or add a commit: label so it cannot happen.");
+              refuse(verdict);
+            }
+          }
         }
         """
 }

@@ -131,7 +131,7 @@ struct RunnerImageTests {
         let builder = RunnerImageBuilder(config: config, github: GitHubClient(config: GitHubConfig()))
         let resolved = try await builder.resolve(
             imageName: nil, repo: "acme/widgets", ref: "abc", events: SilentEventSink())
-        #expect(resolved == "ghcr.io/actions/actions-runner:latest")
+        #expect(resolved.tag == "ghcr.io/actions/actions-runner:latest")
     }
 
     /// Falling back to the default here would run an Android build in a
@@ -225,6 +225,15 @@ struct RunnerImageTests {
         let registered = nodeLabels + RunnerImageSelector.selectors(in: jobLabels)
 
         #expect(Set(jobLabels).isSubset(of: Set(registered)))
+    }
+
+    /// GitHub only offers a job to a runner carrying all its labels, so two
+    /// jobs whose `commit:` differs can never take each other's runner.
+    @Test("a commit label reaches the runner without affecting eligibility")
+    func commitLabel() {
+        let labels = ["self-hosted", "linux", "image:ci", "commit:aaa"]
+        #expect(RunnerImageSelector.parse(labels).capabilities == ["self-hosted", "linux"])
+        #expect(RunnerImageSelector.selectors(in: labels) == ["image:ci", "commit:aaa"])
     }
 
     @Test("a job with no selectors registers exactly the node's labels")

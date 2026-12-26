@@ -87,6 +87,8 @@ struct ContainerProvider: JobProvider, Sendable {
         // Watched as the output streams past, because the container is `--rm`
         // and gone by the time anyone could ask the guest what happened.
         let killWatch = MemoryKillWatch()
+        let imageCheck = Self.imageCheckResponder(
+            for: request.imageCheck, container: name, events: events)
 
         let exitCode = try await withThrowingTaskGroup(of: Int32?.self) { group in
             group.addTask {
@@ -97,6 +99,7 @@ struct ContainerProvider: JobProvider, Sendable {
                     switch chunk {
                     case .stdout(let text), .stderr(let text):
                         await killWatch.observe(text)
+                        await imageCheck?.observe(text)
                         await events.log(text)
                     case .exit(let code):
                         status = code
@@ -212,7 +215,7 @@ struct ContainerProvider: JobProvider, Sendable {
             "https://github.com/actions/runner/releases/download/v${VERSION}/actions-runner-linux-arm64-${VERSION}.tar.gz"
           tar xzf runner.tar.gz && rm runner.tar.gz
         fi
-        \(JobGate.installScript(repo: request.repo))
+        \(JobGate.installScript(repo: request.repo, imageCheck: request.imageCheck))
         sapling_jit="$SAPLING_JIT"
         unset SAPLING_JIT
         exec ./run.sh --jitconfig "$sapling_jit"

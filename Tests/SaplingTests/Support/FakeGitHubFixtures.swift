@@ -24,6 +24,10 @@ struct FakeGitHubFixtures {
     /// Runs whose head repository differs from the watched repo only in case.
     var mixedCaseRunIDs: Set<Int64> = []
     var mintedRunners: MintedRunners = .unlisted
+    /// Head commit per run id, for the single-run lookup; absent ids answer 404.
+    var commitByRun: [Int64: String] = [:]
+    /// Tree SHA of `.sapling/images/ci` at each commit.
+    var imageTreeByCommit: [String: String] = [:]
 }
 
 /// How the fake reports runners minted through it, whose ids count from 100.
