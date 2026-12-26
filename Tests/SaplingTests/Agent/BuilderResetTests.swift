@@ -52,7 +52,7 @@ struct BuilderResetTests {
         let job = Job(id: "2", repo: "acme/widgets", platform: .linux, labels: [], status: .queued)
         try await agent.store.saveJob(job)
         await agent.resetBuilder(ifOversized: 30 * gigabyte) {
-            await agent.dispatch(job, memoryGB: 1)
+            await agent.dispatch(job, memoryMB: 1024)
         }
         #expect(try await agent.store.job(id: "2")?.status == .queued)
         #expect(await !agent.linuxDispatchHeld)
