@@ -208,6 +208,14 @@ actor GitHubClient {
             .runners
     }
 
+    /// The runner registered under exactly this name, if there is one.
+    func runner(repo: String, name: String) async throws -> SelfHostedRunner? {
+        try await request(
+            "GET", "/repos/\(repo)/actions/runners?per_page=100&name=\(name)", as: RunnersResponse.self
+        ).runners.first { $0.name == name }
+    }
+
+    /// Removes a runner's registration; GitHub answers 422 if it has a job.
     func deleteRunner(repo: String, runnerID: Int64) async throws {
         try await requestData("DELETE", "/repos/\(repo)/actions/runners/\(runnerID)")
     }
