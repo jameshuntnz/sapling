@@ -42,10 +42,16 @@ public struct NodeMetrics: Codable, Sendable, Hashable {
     public var memoryCompressed: Int64
     /// Swap in use, in bytes.
     ///
-    /// Anything sustained here means over-commitment.
+    /// A level that can stay high long after a burst, so it says the machine
+    /// has swapped, not that it is swapping. See `swapActivity`.
     public var swapUsed: Int64
-    /// Swap configured, in bytes.
+    /// Swap configured, in bytes. macOS grows this on demand.
     public var swapTotal: Int64
+    /// Bytes moved to or from swap since the previous sample.
+    ///
+    /// Zero on the first sample after a restart, which has nothing to compare
+    /// against.
+    public var swapActivity: Int64
 
     /// Capacity of the data volume, in bytes.
     public var diskTotal: Int64
@@ -63,6 +69,7 @@ public struct NodeMetrics: Codable, Sendable, Hashable {
         memoryCompressed: Int64 = 0,
         swapUsed: Int64 = 0,
         swapTotal: Int64 = 0,
+        swapActivity: Int64 = 0,
         diskTotal: Int64 = 0,
         diskFree: Int64 = 0
     ) {
@@ -75,8 +82,26 @@ public struct NodeMetrics: Codable, Sendable, Hashable {
         self.memoryCompressed = memoryCompressed
         self.swapUsed = swapUsed
         self.swapTotal = swapTotal
+        self.swapActivity = swapActivity
         self.diskTotal = diskTotal
         self.diskFree = diskFree
+    }
+
+    /// Decodes a snapshot, tolerating a node too old to send `swapActivity`.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sampledAt = try c.decode(Date.self, forKey: .sampledAt)
+        cpuUsage = try c.decode(Double.self, forKey: .cpuUsage)
+        loadAverage = try c.decode([Double].self, forKey: .loadAverage)
+        cpuCount = try c.decode(Int.self, forKey: .cpuCount)
+        memoryTotal = try c.decode(Int64.self, forKey: .memoryTotal)
+        memoryUsed = try c.decode(Int64.self, forKey: .memoryUsed)
+        memoryCompressed = try c.decode(Int64.self, forKey: .memoryCompressed)
+        swapUsed = try c.decode(Int64.self, forKey: .swapUsed)
+        swapTotal = try c.decode(Int64.self, forKey: .swapTotal)
+        swapActivity = try c.decodeIfPresent(Int64.self, forKey: .swapActivity) ?? 0
+        diskTotal = try c.decode(Int64.self, forKey: .diskTotal)
+        diskFree = try c.decode(Int64.self, forKey: .diskFree)
     }
 
     /// Fraction of memory in use, 0 to 1.
@@ -95,13 +120,22 @@ public struct NodeMetrics: Codable, Sendable, Hashable {
         return oneMinute / Double(cpuCount)
     }
 
+    /// Swap traffic in one sample that counts as swapping.
+    ///
+    /// Not zero: pages left in swap by an old burst trickle back in on an
+    /// otherwise idle machine.
+    static let swapActivityFloor: Int64 = 16 * 1_048_576
+
+    /// Whether the machine was swapping in earnest during this sample.
+    public var isSwapping: Bool { swapActivity >= Self.swapActivityFloor }
+
     /// Whether the machine is paging or compressing enough to be worth saying.
     ///
-    /// Swap in use is the unambiguous signal. Compression alone is normal on
-    /// macOS, so it only counts once it passes an eighth of physical memory —
-    /// below that it is the OS doing its job, not a warning.
+    /// Compression alone is normal on macOS, so it only counts once it passes
+    /// an eighth of physical memory — below that it is the OS doing its job,
+    /// not a warning.
     public var isUnderMemoryPressure: Bool {
-        if swapUsed > 0 { return true }
+        if isSwapping { return true }
         guard memoryTotal > 0 else { return false }
         return memoryCompressed > memoryTotal / 8
     }

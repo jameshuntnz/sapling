@@ -64,8 +64,8 @@ struct MetricsView: View {
     }
 
     private var swapDetail: String {
-        metrics.swapUsed > 0
-            ? "swapping \(Format.bytes(metrics.swapUsed)) — VMs may be over-committed"
+        metrics.isSwapping
+            ? "swapping now — VMs may be over-committed"
             : "compressing \(Format.bytes(metrics.memoryCompressed))"
     }
 
