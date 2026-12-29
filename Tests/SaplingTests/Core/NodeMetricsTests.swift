@@ -32,11 +32,22 @@ struct NodeMetricsTests {
         #expect(!metrics.isUnderMemoryPressure)
     }
 
-    /// Any swap in use is unambiguous: the machine wanted more than it had.
-    @Test("treats swap in use as pressure")
-    func swapMeansPressure() {
-        let metrics = NodeMetrics(memoryTotal: 16 * Self.gb, swapUsed: 1 * Self.gb)
+    @Test("treats swap activity as pressure")
+    func swapActivityMeansPressure() {
+        let metrics = NodeMetrics(memoryTotal: 16 * Self.gb, swapActivity: 64 * 1_048_576)
+        #expect(metrics.isSwapping)
         #expect(metrics.isUnderMemoryPressure)
+    }
+
+    /// Swap in use outlives the burst that caused it, and its pages trickle
+    /// back in for as long as it does.
+    @Test("ignores swap left over from an earlier burst", arguments: [0, 128 * 1024] as [Int64])
+    func residentSwapIsNotPressure(trickle: Int64) {
+        let metrics = NodeMetrics(
+            memoryTotal: 16 * Self.gb, memoryUsed: 8 * Self.gb,
+            swapUsed: 2 * Self.gb, swapTotal: 3 * Self.gb, swapActivity: trickle)
+        #expect(!metrics.isSwapping)
+        #expect(!metrics.isUnderMemoryPressure)
     }
 
     /// Compression is macOS working normally.
@@ -84,7 +95,8 @@ struct NodeMetricsTests {
             cpuUsage: 0.42, loadAverage: [2.5, 2.1, 1.8], cpuCount: 10,
             memoryTotal: 16 * Self.gb, memoryUsed: 9 * Self.gb,
             memoryCompressed: 2 * Self.gb, swapUsed: 400 * 1_048_576,
-            swapTotal: 2 * Self.gb, diskTotal: 200 * Self.gb, diskFree: 110 * Self.gb)
+            swapTotal: 2 * Self.gb, swapActivity: 64 * 1_048_576,
+            diskTotal: 200 * Self.gb, diskFree: 110 * Self.gb)
 
         let data = try SaplingJSON.encoder.encode(original)
         let decoded = try SaplingJSON.decoder.decode(NodeMetrics.self, from: data)
@@ -98,7 +110,26 @@ struct NodeMetricsTests {
         #expect(decoded.memoryUsed == original.memoryUsed)
         #expect(decoded.memoryCompressed == original.memoryCompressed)
         #expect(decoded.swapUsed == original.swapUsed)
+        #expect(decoded.swapActivity == original.swapActivity)
         #expect(decoded.diskFree == original.diskFree)
         #expect(decoded.isUnderMemoryPressure)
+    }
+
+    /// The app is often newer than the node it reads.
+    @Test("decodes a snapshot from a node that predates swap activity")
+    func decodesWithoutSwapActivity() throws {
+        let json = Data(
+            """
+            {"sampledAt":"2026-09-08T10:48:00Z","cpuUsage":0.5,"loadAverage":[1,1,1],
+             "cpuCount":10,"memoryTotal":17179869184,"memoryUsed":8589934592,
+             "memoryCompressed":1073741824,"swapUsed":1512407040,"swapTotal":2147483648,
+             "diskTotal":214748364800,"diskFree":118111600640}
+            """.utf8)
+
+        let decoded = try SaplingJSON.decoder.decode(NodeMetrics.self, from: json)
+
+        #expect(decoded.swapUsed == 1_512_407_040)
+        #expect(decoded.swapActivity == 0)
+        #expect(!decoded.isUnderMemoryPressure)
     }
 }

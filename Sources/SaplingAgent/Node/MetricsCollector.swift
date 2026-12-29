@@ -21,6 +21,7 @@ public actor MetricsCollector {
 
     private var history: [NodeMetrics] = []
     private var previousTicks: CPUTicks?
+    private var previousSwapped: UInt64?
 
     /// Creates a collector with no history.
     public init() {}
@@ -55,6 +56,8 @@ public actor MetricsCollector {
         let memory = Self.readMemory()
         let swap = Self.readSwap()
         let disk = Self.readDisk()
+        let swapActivity = Self.swapActivity(total: memory.swapped, previous: previousSwapped)
+        previousSwapped = memory.swapped
 
         let metrics = NodeMetrics(
             cpuUsage: usage,
@@ -65,6 +68,7 @@ public actor MetricsCollector {
             memoryCompressed: memory.compressed,
             swapUsed: swap.used,
             swapTotal: swap.total,
+            swapActivity: swapActivity,
             diskTotal: disk.total,
             diskFree: disk.free)
 
@@ -119,12 +123,20 @@ public actor MetricsCollector {
             nice: UInt64(info.cpu_ticks.3))
     }
 
-    /// Memory in use and memory compressed, in bytes.
+    /// One reading of the kernel's page counters, in bytes.
+    struct MemorySample {
+        var used: Int64 = 0
+        var compressed: Int64 = 0
+        /// Moved to and from swap since boot, `nil` when the read failed.
+        var swapped: UInt64?
+    }
+
+    /// Memory in use, memory compressed, and swap moved since boot.
     ///
     /// "Used" is active plus wired plus compressed. Inactive pages are left
     /// out: macOS reclaims them on demand, and counting them makes an idle
     /// machine look full.
-    static func readMemory() -> (used: Int64, compressed: Int64) {
+    static func readMemory() -> MemorySample {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(
             MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)
@@ -134,17 +146,33 @@ public actor MetricsCollector {
                 host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
             }
         }
-        guard result == KERN_SUCCESS else { return (0, 0) }
+        guard result == KERN_SUCCESS else { return MemorySample() }
 
         // `vm_kernel_page_size` is a mutable global, which Swift 6 rightly
         // refuses to read from an actor. Ask the kernel instead.
         var rawPageSize: vm_size_t = 0
-        guard host_page_size(mach_host_self(), &rawPageSize) == KERN_SUCCESS else { return (0, 0) }
+        guard host_page_size(mach_host_self(), &rawPageSize) == KERN_SUCCESS else {
+            return MemorySample()
+        }
         let pageSize = Int64(rawPageSize)
         let active = Int64(stats.active_count) * pageSize
         let wired = Int64(stats.wire_count) * pageSize
         let compressed = Int64(stats.compressor_page_count) * pageSize
-        return (used: active + wired + compressed, compressed: compressed)
+        // Ins as well as outs: a page coming back is something waiting on disk.
+        let swapped = (stats.swapins &+ stats.swapouts) &* UInt64(rawPageSize)
+        return MemorySample(
+            used: active + wired + compressed, compressed: compressed, swapped: swapped)
+    }
+
+    /// Bytes swapped between two readings of the since-boot total.
+    ///
+    /// - Parameters:
+    ///   - total: The total from this sample, `nil` if the read failed.
+    ///   - previous: The total from the sample before, if there was one.
+    /// - Returns: Bytes moved between them, or zero without two good readings.
+    static func swapActivity(total: UInt64?, previous: UInt64?) -> Int64 {
+        guard let total, let previous, total > previous else { return 0 }
+        return Int64(clamping: total - previous)
     }
 
     /// Swap in use and configured, in bytes.
