@@ -129,15 +129,17 @@ public struct NodeMetrics: Codable, Sendable, Hashable {
     /// Whether the machine was swapping in earnest during this sample.
     public var isSwapping: Bool { swapActivity >= Self.swapActivityFloor }
 
+    /// Memory usage above which heavy compression counts as pressure.
+    static let nearlyFullUsage = 0.85
+
     /// Whether the machine is paging or compressing enough to be worth saying.
     ///
-    /// Compression alone is normal on macOS, so it only counts once it passes
-    /// an eighth of physical memory — below that it is the OS doing its job,
-    /// not a warning.
+    /// Compressed memory, like swap in use, can stay high long after a burst.
+    /// It only counts past an eighth of physical memory and while memory is
+    /// nearly full.
     public var isUnderMemoryPressure: Bool {
         if isSwapping { return true }
-        guard memoryTotal > 0 else { return false }
-        return memoryCompressed > memoryTotal / 8
+        return memoryUsage >= Self.nearlyFullUsage && memoryCompressed > memoryTotal / 8
     }
 }
 

@@ -57,12 +57,22 @@ struct NodeMetricsTests {
     @Test("ignores routine compression")
     func modestCompressionIsNormal() {
         let metrics = NodeMetrics(
-            memoryTotal: 16 * Self.gb, memoryUsed: 8 * Self.gb,
+            memoryTotal: 16 * Self.gb, memoryUsed: 15 * Self.gb,
             memoryCompressed: Self.gb)  // 1 of 16 — under an eighth
         #expect(!metrics.isUnderMemoryPressure)
     }
 
-    @Test("flags compression past an eighth of memory")
+    /// Figures from an idle node: compression left over from earlier jobs,
+    /// with most of memory free.
+    @Test("ignores heavy compression while memory is mostly free")
+    func residentCompressionIsNotPressure() {
+        let metrics = NodeMetrics(
+            memoryTotal: 16 * Self.gb, memoryUsed: 5_218_795_520,
+            memoryCompressed: 2_167_570_432)
+        #expect(!metrics.isUnderMemoryPressure)
+    }
+
+    @Test("flags heavy compression when memory is nearly full")
     func heavyCompressionIsPressure() {
         let metrics = NodeMetrics(
             memoryTotal: 16 * Self.gb, memoryUsed: 14 * Self.gb,
