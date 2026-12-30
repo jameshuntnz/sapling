@@ -123,6 +123,11 @@ extension NodeAgent {
                 Log.info("job \(job.id) stopped after GitHub withdrew it")
                 return
             }
+            if error is JobTimedOut, await announcements.listeningSince != nil {
+                await requeueUnassigned(
+                    jobID: job.id, detail: "GitHub gave this runner no job before the job timeout")
+                return
+            }
             await events.record(RunEventName.jobFailed, detail: error.localizedDescription)
             try? await store.updateJobStatus(
                 id: job.id,

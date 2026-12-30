@@ -202,7 +202,7 @@ public struct TartProvider: JobProvider, Sendable {
             }
             group.cancelAll()
             guard let code = first else {
-                throw ProviderError("job exceeded its timeout of \(request.jobTimeout) and was terminated")
+                throw JobTimedOut(limit: request.jobTimeout)
             }
             return code
         }
