@@ -140,3 +140,12 @@ struct ProviderError: Error, LocalizedError, Sendable {
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
 }
+
+/// The runner was still going when the job timeout ran out.
+///
+/// Its own type because a runner GitHub never gave a job ends this way too,
+/// and that is not a failure.
+struct JobTimedOut: Error, LocalizedError, Sendable {
+    let limit: Duration
+    var errorDescription: String? { "job exceeded its timeout of \(limit) and was terminated" }
+}

@@ -60,6 +60,7 @@ extension NodeAgent {
         if let discoveryError { throw discoveryError }
         guard status.acceptsNewJobs else { return }
         try await dispatchQueuedJobs()
+        try await releaseIdleRunners()
     }
 
     /// What one repository's poll turned up.
@@ -235,6 +236,8 @@ extension NodeAgent {
         // Checked before the first await, and counted until the job is in
         // `runningJobs`, so a restart can never land between claim and track.
         guard !dispatchHeld, !(linuxDispatchHeld && job.platform == .linux) else { return }
+        // A job requeued from its own task is queued a moment before that task ends.
+        guard runningJobs[job.id] == nil else { return }
         dispatchesInFlight += 1
         defer { dispatchesInFlight -= 1 }
 

@@ -123,7 +123,7 @@ struct ContainerProvider: JobProvider, Sendable {
             guard let first = try await group.next() else { return Int32(-1) }
             group.cancelAll()
             guard let code = first else {
-                throw ProviderError("job exceeded its timeout of \(request.jobTimeout) and was terminated")
+                throw JobTimedOut(limit: request.jobTimeout)
             }
             return code
         }

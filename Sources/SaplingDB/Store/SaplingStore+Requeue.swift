@@ -94,6 +94,28 @@ extension SaplingStore {
         }
     }
 
+    /// Return a job whose runner GitHub never gave any work.
+    ///
+    /// The start is not counted as an attempt, and the job goes to the back of
+    /// the queue: at the front it would take back the room it just gave up.
+    ///
+    /// - Parameter id: The job to return to the queue.
+    /// - Returns: Whether the job was holding a slot and is now queued.
+    /// - Throws: If the database cannot be written.
+    @discardableResult
+    public func returnUnassignedJob(id: String) async throws -> Bool {
+        try await writer.write { db in
+            guard var record = try JobRecord.fetchOne(db, key: id),
+                JobStatus(rawValue: record.status)?.occupiesSlot == true
+            else { return false }
+            record.attempts = max(0, record.attempts - 1)
+            record.queuedAt = Date()
+            record.updatedAt = Date()
+            try Self.resetToQueued(&record, in: db)
+            return true
+        }
+    }
+
     /// Reset a job to `queued`, or record that it has run out of attempts.
     ///
     /// Giving up is marked by pushing `attempts` one past the ceiling. GitHub
@@ -118,6 +140,12 @@ extension SaplingStore {
             return .exhausted(attempts: maxAttempts)
         }
 
+        try resetToQueued(&record, in: db)
+        return .requeued(attempt: record.attempts + 1)
+    }
+
+    /// Queue a job again with nothing left over from its last start.
+    private static func resetToQueued(_ record: inout JobRecord, in db: Database) throws {
         record.status = JobStatus.queued.rawValue
         record.startedAt = nil
         record.completedAt = nil
@@ -125,7 +153,6 @@ extension SaplingStore {
         record.assignedJobId = nil
         record.assignedRunId = nil
         try record.update(db)
-        return .requeued(attempt: record.attempts + 1)
     }
 }
 

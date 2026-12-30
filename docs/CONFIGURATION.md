@@ -24,7 +24,9 @@ installation_id = "7654321"
 private_key_path = "~/.sapling/github-app.pem"
 repos = []           # empty: every private repo the App installation grants
 poll_interval_seconds = 10   # unchanged answers are 304s, which cost no rate limit
-# After 3 failed attempts the node gives up on a job. GitHub has no per-job
+# After 3 failed attempts the node gives up on a job. Waiting for GitHub to
+# assign a job is not an attempt; a runner idle for 30 minutes gives up its
+# place if a different job is waiting for room. GitHub has no per-job
 # cancel, so telling it means cancelling the whole run — siblings included.
 cancel_run_when_exhausted = false
 # Let discovery watch public repos too. Fork PRs are refused either way.
